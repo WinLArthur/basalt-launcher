@@ -1,6 +1,6 @@
 # Basalt 启动器
 
-[![version](https://img.shields.io/badge/version-0.3.2--dual.3-blue)](https://github.com/WinLArthur/basalt-launcher/releases)
+[![version](https://img.shields.io/badge/version-0.3.2--dual.4-blue)](https://github.com/WinLArthur/basalt-launcher/releases)
 [简体中文](README.md) · [English](README.en.md)
 
 > **多显卡 fork**：本仓库是 [WinLArthur/basalt-launcher](https://github.com/WinLArthur/basalt-launcher) 的独立发布分支，基于上游 [Hjialiang/basalt-launcher](https://github.com/Hjialiang/basalt-launcher) v0.3.2，增加了多显卡支持。版本号带 `dual` 后缀，构建与下载见本仓库的 [Releases](https://github.com/WinLArthur/basalt-launcher/releases)。
@@ -19,9 +19,9 @@
 
 ## 下载安装
 
-最新版本：**[v0.3.2-dual.3](https://github.com/WinLArthur/basalt-launcher/releases/tag/v0.3.2-dual.3)**
+最新版本：**[v0.3.2-dual.4](https://github.com/WinLArthur/basalt-launcher/releases/tag/v0.3.2-dual.4)**
 
-1. 下载 `BasaltLauncher-v0.3.2-dual.3-windows-x64.zip`
+1. 下载 `BasaltLauncher-v0.3.2-dual.4-windows-x64.zip`
 2. 解压到任意可写目录（不要放 `C:\Program Files`，除非用管理员运行）
 3. 双击 `BasaltLauncher\BasaltLauncher.exe`
 
@@ -123,7 +123,7 @@ CPU / 内存 / 磁盘 / 网络 / GPU 负载 / GPU 显存六项实时指标，每
 WebView2 内置窗口 → Edge 应用窗口 → 默认浏览器
 ```
 
-内置窗口点击关闭按钮会先询问：**最小化到悬浮窗**（隐藏主窗口，显示置顶的精简悬浮窗，只显示引擎状态和解码速度；**右键菜单**可展开主界面、调整透明度 30%–100% 或退出）或**彻底退出**（按「关闭行为」决定是否停止引擎）。Edge / 浏览器模式仍按心跳超时逻辑关闭。重复启动只会聚焦已有窗口，不会起第二个服务。
+内置窗口点击关闭按钮会先询问：**最小化到悬浮窗**（隐藏主窗口，显示置顶的精简悬浮窗，只显示引擎状态、解码速度和实时速度波形；**右键菜单**可展开主界面、调整透明度 30%–100% 或退出）或**彻底退出**（按「关闭行为」决定是否停止引擎）。Edge / 浏览器模式仍按心跳超时逻辑关闭。重复启动只会聚焦已有窗口，不会起第二个服务。
 
 ![设置 · 窗口](docs/settings-window.png)
 

@@ -20,12 +20,18 @@
 <body>
 <div class="float-card pywebview-drag-region" id="float-card">
   <div class="float-head">
-    <span class="float-brand"><img src="icon-256.png" alt=""><span>Basalt</span></span>
+    <span class="float-brand">
+      <img src="icon-256.png" alt="">
+      <span class="float-name">Basalt</span>
+    </span>
     <span class="float-pill" id="float-pill" data-phase="idle"><i></i><span id="float-state">未运行</span></span>
   </div>
-  <div class="float-main">
-    <span class="float-speed-label">解码速度</span>
-    <b class="float-speed" id="float-speed">—</b>
+  <div class="float-body">
+    <div class="float-readout">
+      <span class="float-caption">解码速度</span>
+      <span class="float-value"><b id="float-speed">—</b><span class="float-unit">tok/s</span></span>
+    </div>
+    <div class="float-spark" id="float-spark" aria-hidden="true"></div>
   </div>
 </div>
 <script src="i18n.js?v=0.3.2"></script>

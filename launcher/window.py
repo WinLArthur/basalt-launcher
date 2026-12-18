@@ -459,7 +459,7 @@ def open_native(url: str, settings: dict) -> None:
         background_color="#f7f8fa", js_api=bridge,
     )
     float_url = url.rstrip("/") + "/float.html"
-    float_w, float_h = 280, 88
+    float_w, float_h = 300, 132
     screen_w_dip = user32.GetSystemMetrics(0) / scale
     screen_h_dip = user32.GetSystemMetrics(1) / scale
     float_x = max(8, int(screen_w_dip - float_w - 22))

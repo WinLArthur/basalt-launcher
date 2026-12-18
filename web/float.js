@@ -7,6 +7,7 @@
     idle: "未运行", starting: "加载中", ready: "启动中", loaded: "运行中",
     stopping: "停止中", error: "出错", external: "运行中",
   };
+  const SPARK_COUNT = 14;
 
   function tr(text) {
     try {
@@ -33,6 +34,14 @@
     if (state) state.textContent = tr(PHASE_TEXT[phase] || phase);
   }
 
+  const sparkBox = $("float-spark");
+  const sparkBars = [];
+  for (let i = 0; i < SPARK_COUNT; i += 1) {
+    const bar = document.createElement("i");
+    sparkBox.appendChild(bar);
+    sparkBars.push(bar);
+  }
+
   function decodeSpeed(engine) {
     let speed = Number(engine.live && engine.live.last && engine.live.last.decode_tps) || 0;
     const samples = engine.samples || [];
@@ -43,26 +52,33 @@
     return speed;
   }
 
+  function renderSpark(engine, phase) {
+    const active = phase === "loaded" || phase === "external";
+    const samples = active ? (engine.samples || []).slice(-SPARK_COUNT) : [];
+    const values = samples.map((s) => Math.max(0, Number(s.v) || 0));
+    const max = Math.max(1, ...values);
+    for (let i = 0; i < sparkBars.length; i += 1) {
+      const at = i - (sparkBars.length - values.length);
+      const value = at >= 0 ? values[at] : 0;
+      sparkBars[i].style.height = (value > 0 ? Math.max(3, Math.round(25 * Math.min(1, value / max))) : 1) + "px";
+      sparkBars[i].style.opacity = value > 0
+        ? (0.55 + 0.45 * Math.min(1, value / max)).toFixed(2)
+        : "0.18";
+    }
+  }
+
   function render(data) {
     const engine = (data && data.engine) || {};
     const phase = engine.phase || "idle";
     setPhase(phase);
 
     const speed = $("float-speed");
-    if (phase === "loaded" || phase === "external") {
-      const rate = decodeSpeed(engine);
-      speed.textContent = rate > 0 ? `${fmtNumber(rate, 1)} tok/s` : tr("等待请求");
-      speed.title = engine.error || "";
-    } else if (phase === "starting" || phase === "ready") {
-      speed.textContent = tr("正在加载模型…");
-      speed.title = "";
-    } else if (phase === "error") {
-      speed.textContent = tr("启动失败");
-      speed.title = engine.error || "";
-    } else {
-      speed.textContent = tr("等待启动");
-      speed.title = "";
-    }
+    const rate = (phase === "loaded" || phase === "external") ? decodeSpeed(engine) : 0;
+    speed.textContent = rate > 0 ? fmtNumber(rate, 1) : "—";
+    speed.title = phase === "error"
+      ? (engine.error || "")
+      : (rate > 0 ? "" : tr("等待请求"));
+    renderSpark(engine, phase);
   }
 
   async function poll() {
