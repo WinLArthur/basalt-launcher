@@ -17,21 +17,47 @@
 <link rel="icon" type="image/png" sizes="256x256" href="icon-256.png">
 <link rel="stylesheet" href="float.css">
 </head>
-<body>
+<body data-style="square">
 <div class="float-card pywebview-drag-region" id="float-card" data-metric="decode">
-  <div class="float-head">
-    <span class="float-brand">
-      <img src="icon-256.png" alt="">
-      <span class="float-name">Basalt</span>
-    </span>
-    <span class="float-pill" id="float-pill" data-phase="idle"><i></i><span id="float-state">未运行</span></span>
+  <div class="square-face">
+    <div class="float-head">
+      <span class="float-brand">
+        <img src="icon-256.png" alt="">
+        <span class="float-name">Basalt</span>
+      </span>
+      <span class="float-pill" id="float-pill" data-phase="idle"><i></i><span class="state-text" id="float-state">未运行</span></span>
+    </div>
+    <div class="float-body" id="float-body">
+      <span class="float-caption" id="float-caption">解码速度</span>
+      <span class="float-value"><b class="float-speed" id="float-speed">—</b></span>
+      <span class="float-unit" id="float-unit">tok/s</span>
+    </div>
+    <div class="float-dots" id="float-dots" aria-hidden="true"><i></i><i></i><i></i></div>
   </div>
-  <div class="float-body" id="float-body">
-    <span class="float-caption" id="float-caption">解码速度</span>
-    <span class="float-value"><b class="float-speed" id="float-speed">—</b></span>
-    <span class="float-unit" id="float-unit">tok/s</span>
+
+  <div class="top-face">
+    <div class="top-brand">
+      <span class="float-brand">
+        <img src="icon-256.png" alt="">
+        <span class="float-name">Basalt</span>
+      </span>
+      <span class="float-pill top-pill" data-phase="idle"><i></i><span class="state-text">未运行</span></span>
+    </div>
+    <div class="top-metrics">
+      <div class="top-metric" data-metric="decode">
+        <span class="top-caption">解码速度</span>
+        <span class="top-value"><b data-top-value="decode">—</b><span class="top-unit">tok/s</span></span>
+      </div>
+      <div class="top-metric" data-metric="prefill">
+        <span class="top-caption">预填充速度</span>
+        <span class="top-value"><b data-top-value="prefill">—</b><span class="top-unit">tok/s</span></span>
+      </div>
+      <div class="top-metric" data-metric="spec">
+        <span class="top-caption">投机解码</span>
+        <span class="top-value"><b data-top-value="spec">—</b><span class="top-unit">%</span></span>
+      </div>
+    </div>
   </div>
-  <div class="float-dots" id="float-dots" aria-hidden="true"><i></i><i></i><i></i></div>
 </div>
 <script src="i18n.js?v=0.3.2"></script>
 <script src="float.js?v=0.3.2"></script>

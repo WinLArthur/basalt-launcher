@@ -31,6 +31,7 @@ _NATIVE: dict = {
     "main": None, "float": None, "exiting": False,
     "opacity": FLOAT_OPACITY_DEFAULT, "menu": None,
     "tray": None, "tray_menu": None, "labels": {},
+    "style": "square",
 }
 
 
@@ -49,6 +50,69 @@ def _stored_float_opacity() -> float:
         return _clamp_opacity(cfg.load().get("float_opacity", FLOAT_OPACITY_DEFAULT))
     except Exception:      # noqa: BLE001
         return FLOAT_OPACITY_DEFAULT
+
+
+def _stored_float_style() -> str:
+    try:
+        style = str(cfg.load().get("float_style") or "square")
+    except Exception:      # noqa: BLE001
+        return "square"
+    return style if style in ("square", "top") else "square"
+
+
+def _float_geometry(style: str) -> tuple[int, int, int, int]:
+    """窗口外框像素 (x, y, w, h)：square 右下角 128×128；top 顶部居中 480×76。"""
+    try:
+        scale = dpi_scale()
+        user32 = ctypes.windll.user32
+        sw = user32.GetSystemMetrics(0) / scale
+        sh = user32.GetSystemMetrics(1) / scale
+    except Exception:      # noqa: BLE001
+        scale, sw, sh = 1.0, 1920.0, 1080.0
+    if style == "top":
+        w, h = 480, 76
+        x = max(0, int((sw - w) / 2))
+        y = 16
+    else:
+        w, h = 128, 128
+        x = max(0, int(sw - w - 38))
+        y = max(0, int(sh - h - 131))
+    return int(x * scale), int(y * scale), int(w * scale), int(h * scale)
+
+
+def _apply_float_style(style: str, persist: bool = True) -> str:
+    """切换悬浮窗形态：square（右下角方形）或 top（顶部居中横向条）。"""
+    style = style if style in ("square", "top") else "square"
+    _NATIVE["style"] = style
+    float_win = _NATIVE.get("float")
+    if float_win is not None:
+        try:
+            form = float_win.native
+            if form is not None:
+                from System import Action
+                x, y, w, h = _float_geometry(style)
+                hwnd = int(form.Handle.ToInt64())
+
+                def move_resize() -> None:
+                    # SWP_NOZORDER | SWP_NOACTIVATE：保持在最前，不抢焦点
+                    ctypes.windll.user32.SetWindowPos(hwnd, 0, x, y, w, h, 0x0004 | 0x0010)
+
+                form.Invoke(Action(move_resize))
+                script = (
+                    "window.__basaltSetFloatStyle && "
+                    f"window.__basaltSetFloatStyle('{style}')"
+                )
+                threading.Thread(target=lambda: float_win.run_js(script), daemon=True).start()
+        except Exception as exc:      # noqa: BLE001
+            log(f"切换悬浮窗形态失败：{exc}")
+    if persist:
+        try:
+            current = cfg.load()
+            current["float_style"] = style
+            cfg.save(current)
+        except Exception as exc:      # noqa: BLE001
+            log(f"保存悬浮窗形态失败：{exc}")
+    return style
 
 
 def _apply_float_opacity(percent: float | int, persist: bool = True) -> float:
@@ -170,7 +234,9 @@ def _ensure_tray_icon() -> None:
         log(f"创建托盘图标失败：{exc}")
 
 
-def _show_float_menu(expand_label: str, opacity_label: str, quit_label: str) -> bool:
+def _show_float_menu(expand_label: str, opacity_label: str, quit_label: str,
+                     style_label: str = "", square_label: str = "",
+                     top_label: str = "") -> bool:
     """在鼠标位置弹出 WinForms 右键菜单：展开、透明度子菜单、退出。"""
     float_win = _NATIVE.get("float")
     if not float_win:
@@ -182,17 +248,30 @@ def _show_float_menu(expand_label: str, opacity_label: str, quit_label: str) -> 
         form = float_win.native
         if form is None:
             return False
-        if expand_label or opacity_label or quit_label:
+        if expand_label or opacity_label or quit_label or style_label:
             _NATIVE["labels"] = {
                 "expand": expand_label or "展开主界面",
                 "opacity": opacity_label or "透明度",
                 "quit": quit_label or "彻底退出",
+                "style": style_label or "悬浮窗形态",
+                "square": square_label or "方形 · 右下角",
+                "top": top_label or "顶部横条 · 居中",
             }
         menu = ContextMenuStrip()
         expand = ToolStripMenuItem(expand_label or "展开主界面")
         expand.Click += lambda sender, args: restore_main_window()
         menu.Items.Add(expand)
         menu.Items.Add(ToolStripSeparator())
+
+        current_style = _NATIVE.get("style", "square")
+        style_menu = ToolStripMenuItem(style_label or "悬浮窗形态")
+        for value, text in (("square", square_label or "方形 · 右下角"),
+                            ("top", top_label or "顶部横条 · 居中")):
+            item = ToolStripMenuItem(text)
+            item.Checked = (current_style == value)
+            item.Click += (lambda sender, args, s=value: _apply_float_style(s))
+            style_menu.DropDownItems.Add(item)
+        menu.Items.Add(style_menu)
 
         current = int(round(float(_NATIVE.get("opacity", FLOAT_OPACITY_DEFAULT)) * 100))
         opacity_menu = ToolStripMenuItem(f"{opacity_label or '透明度'} ({current}%)")
@@ -223,18 +302,23 @@ class _NativeBridge:
     """暴露给主界面 / 悬浮窗页面的 window.pywebview.api。"""
 
     def minimize_to_float(self, expand_label: str = "", opacity_label: str = "",
-                          quit_label: str = "") -> bool:
+                          quit_label: str = "", style_label: str = "",
+                          square_label: str = "", top_label: str = "") -> bool:
         float_win = _NATIVE.get("float")
         main_win = _NATIVE.get("main")
         if not float_win or not main_win:
             return False
         try:
-            if expand_label or quit_label:
+            if expand_label or quit_label or style_label:
                 _NATIVE["labels"] = {
                     "expand": expand_label or "展开主界面",
                     "opacity": opacity_label or "透明度",
                     "quit": quit_label or "彻底退出",
+                    "style": style_label or "悬浮窗形态",
+                    "square": square_label or "方形 · 右下角",
+                    "top": top_label or "顶部横条 · 居中",
                 }
+            _apply_float_style(_NATIVE.get("style", _stored_float_style()), persist=False)
             _apply_float_opacity(float(_NATIVE.get("opacity", FLOAT_OPACITY_DEFAULT)), persist=False)
             main_win.hide()
             _set_show_in_taskbar(main_win, False)
@@ -253,8 +337,10 @@ class _NativeBridge:
         return _exit_launcher()
 
     def show_float_menu(self, expand_label: str = "", opacity_label: str = "",
-                        quit_label: str = "") -> bool:
-        return _show_float_menu(expand_label, opacity_label, quit_label)
+                        quit_label: str = "", style_label: str = "",
+                        square_label: str = "", top_label: str = "") -> bool:
+        return _show_float_menu(expand_label, opacity_label, quit_label,
+                                style_label, square_label, top_label)
 
 
 def restore_main_window() -> bool:
@@ -575,7 +661,8 @@ def open_native(url: str, settings: dict) -> None:
         min_size=(int(900 * scale), int(600 * scale)),
         background_color="#f7f8fa", js_api=bridge,
     )
-    float_url = url.rstrip("/") + "/float.html"
+    float_style = _stored_float_style()
+    float_url = url.rstrip("/") + f"/float.html?style={float_style}"
     # pywebview 的 WinForms 外框换算后约少 16×39 像素；请求 144×167 → 客户区约 128×128 的正方形
     float_w, float_h = 144, 167
     screen_w_dip = user32.GetSystemMetrics(0) / scale
@@ -585,12 +672,13 @@ def open_native(url: str, settings: dict) -> None:
     float_win = wv.create_window(
         "Basalt 悬浮窗", float_url,
         width=float_w, height=float_h, x=float_x, y=float_y,
-        min_size=(100, 100), resizable=False, frameless=True,
+        min_size=(80, 56), resizable=False, frameless=True,
         easy_drag=False, on_top=True, hidden=True, focus=False,
         background_color="#151922", js_api=bridge,
     )
     _NATIVE.update({"main": main_win, "float": float_win, "exiting": False,
-                    "opacity": _stored_float_opacity(), "menu": None})
+                    "opacity": _stored_float_opacity(), "menu": None,
+                    "style": float_style})
     main_win.events.closing += _on_main_closing
     float_win.events.closing += _on_float_closing
     log(f"窗口模式：内置 WebView2（DPI {dpi_scale():.2f}，窗口 {phys_w}x{phys_h}）")

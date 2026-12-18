@@ -1,4 +1,4 @@
-/* Basalt 启动器 · 最小化后的方形悬浮窗（轮换指标，操作在右键菜单） */
+/* Basalt 启动器 · 悬浮窗：方形轮换 / 顶部横条双形态 */
 (() => {
   "use strict";
 
@@ -38,10 +38,11 @@
   }
 
   function setPhase(phase) {
-    const pill = $("float-pill");
-    if (pill) pill.dataset.phase = phase;
-    const state = $("float-state");
-    if (state) state.textContent = tr(PHASE_TEXT[phase] || phase);
+    document.querySelectorAll(".float-pill").forEach((pill) => {
+      pill.dataset.phase = phase;
+      const label = pill.querySelector(".state-text");
+      if (label) label.textContent = tr(PHASE_TEXT[phase] || phase);
+    });
   }
 
   function decodeSpeed(engine) {
@@ -66,6 +67,12 @@
     return { decode, prefill, spec };
   }
 
+  function displayText(key, value) {
+    if (key === "spec") return value === null ? "—" : fmtNumber(value, 1);
+    if (!(value > 0)) return "—";
+    return value >= 1000 ? Math.round(value).toLocaleString("en-US") : fmtNumber(value, 1);
+  }
+
   function pulse(el) {
     if (!el) return;
     el.classList.remove("is-switching");
@@ -88,29 +95,30 @@
     const speed = $("float-speed");
     const unit = $("float-unit");
     const value = snapshot.values[key];
-    let text = "—";
-    let unitText = "tok/s";
-    let tip = "";
-    if (key === "spec") {
-      unitText = "%";
-      if (value !== null) {
-        text = fmtNumber(value, 1);
-        const last = (snapshot.engine.live || {}).last || {};
-        tip = `${Number(last.drafts_ok) || 0}/${Number(last.drafts) || 0}`;
-      } else {
-        tip = snapshot.error || tr("等待请求");
-      }
-    } else if (value > 0) {
-      text = value >= 1000 ? Math.round(value).toLocaleString("en-US") : fmtNumber(value, 1);
-    } else {
-      tip = snapshot.error || tr("等待请求");
-    }
     if (speed) {
-      speed.textContent = text;
-      speed.title = tip;
+      speed.textContent = displayText(key, value);
+      speed.title = key === "spec"
+        ? `${Number(((snapshot.engine.live || {}).last || {}).drafts_ok) || 0}/${Number(((snapshot.engine.live || {}).last || {}).drafts) || 0}`
+        : (value > 0 ? "" : (snapshot.error || tr("等待请求")));
     }
-    if (unit) unit.textContent = unitText;
+    if (unit) unit.textContent = key === "spec" ? "%" : "tok/s";
     if (animate) pulse($("float-body"));
+  }
+
+  function renderTop() {
+    METRICS.forEach((key) => {
+      const el = document.querySelector(`[data-top-value="${key}"]`);
+      if (!el) return;
+      const value = snapshot.values[key];
+      el.textContent = displayText(key, value);
+      if (key === "spec") {
+        const last = (snapshot.engine.live || {}).last || {};
+        el.title = value === null ? (snapshot.error || tr("等待请求"))
+          : `${Number(last.drafts_ok) || 0}/${Number(last.drafts) || 0}`;
+      } else {
+        el.title = value > 0 ? "" : (snapshot.error || tr("等待请求"));
+      }
+    });
   }
 
   function render(data) {
@@ -122,6 +130,7 @@
     snapshot = { engine, phase, error: engine.error || "", values: readValues(engine, phase) };
     setPhase(phase);
     renderMetric(false);
+    renderTop();
   }
 
   async function poll() {
@@ -133,28 +142,42 @@
       render(await resp.json());
     } catch (e) {
       setPhase("error");
-      const state = $("float-state");
-      if (state) state.textContent = tr("连接中断");
+      document.querySelectorAll(".state-text").forEach((el) => { el.textContent = tr("连接中断"); });
       snapshot = { engine: {}, phase: "error", error: "", values: { decode: 0, prefill: 0, spec: null } };
       renderMetric(false);
+      renderTop();
     } finally {
       pollBusy = false;
     }
   }
 
-  // 所有操作走右键菜单：展开主界面 / 透明度（30%–100%）/ 彻底退出。
+  window.__basaltSetFloatStyle = (style) => {
+    document.body.dataset.style = style === "top" ? "top" : "square";
+    renderMetric(false);
+    renderTop();
+  };
+
+  try {
+    const wanted = new URLSearchParams(location.search).get("style");
+    if (wanted === "top" || wanted === "square") document.body.dataset.style = wanted;
+  } catch (e) { /* 默认方形 */ }
+
+  // 所有操作走右键菜单：展开主界面 / 形态 / 透明度（30%–100%）/ 彻底退出。
   document.addEventListener("contextmenu", (ev) => {
     const api = bridge();
     if (!api || typeof api.show_float_menu !== "function") return;
     ev.preventDefault();
-    api.show_float_menu(tr("展开主界面"), tr("透明度"), tr("彻底退出")).catch(() => {});
+    api.show_float_menu(
+      tr("展开主界面"), tr("透明度"), tr("彻底退出"),
+      tr("悬浮窗形态"), tr("方形 · 右下角"), tr("顶部横条 · 居中")
+    ).catch(() => {});
   });
 
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) poll();
   });
 
-  // 三项指标轮流展示，一次只看一项，数据每次轮询都即时刷新。
+  // 方形形态：三项指标轮流展示，一次只看一项，数据每次轮询都即时刷新。
   setInterval(() => {
     if (document.hidden) return;
     if (!(snapshot.phase === "loaded" || snapshot.phase === "external")) return;

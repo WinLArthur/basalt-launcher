@@ -47,7 +47,13 @@ body{
   opacity:.9;
 }
 .float-card:active{cursor:grabbing}
-.float-head,.float-body,.float-dots{position:relative;z-index:1;pointer-events:none}
+.square-face{display:contents}
+.top-face{display:none}
+body[data-style="top"] .square-face{display:none}
+body[data-style="top"] .top-face{display:flex}
+.float-head,.float-body,.float-dots,.top-face{position:relative;z-index:1;pointer-events:none}
+
+/* 方形形态（右下角，轮换单项指标） */
 .float-head{display:flex;align-items:center;justify-content:space-between;gap:5px;min-height:18px}
 .float-brand{display:flex;align-items:center;gap:4px;min-width:0}
 .float-brand img{display:block;width:16px;height:16px;border-radius:4px;box-shadow:0 2px 7px var(--f-shadow)}
@@ -77,4 +83,39 @@ body{
 .float-dots i.on{background:var(--m-a);transform:scale(1.25)}
 .float-body.is-switching{animation:float-metric-in .28s ease both}
 @keyframes float-metric-in{from{opacity:.25;transform:translateY(3px)}to{opacity:1;transform:none}}
+
+/* 第二形态：顶部居中横向条（三项同时显示） */
+body[data-style="top"] .float-card{
+  flex-direction:row;align-items:center;justify-content:flex-start;gap:16px;padding:12px 20px;
+  background:
+    radial-gradient(36% 160% at 20% 0%,var(--f-decode-glow) 0%,transparent 72%),
+    radial-gradient(36% 160% at 52% 0%,var(--f-prefill-glow) 0%,transparent 72%),
+    radial-gradient(36% 160% at 82% 0%,var(--f-spec-glow) 0%,transparent 72%),
+    linear-gradient(130deg,var(--f-bg) 0%,var(--f-bg-2) 100%);
+}
+body[data-style="top"] .float-card::after{
+  left:22px;right:22px;height:2px;
+  background:linear-gradient(90deg,var(--f-decode-a) 0%,var(--f-decode-b) 22%,var(--f-prefill-a) 42%,var(--f-prefill-b) 60%,var(--f-spec-a) 78%,var(--f-spec-b) 100%);
+  opacity:.9;
+}
+body[data-style="top"] .top-face{display:flex;align-items:center;gap:16px;width:100%;min-width:0}
+.top-brand{display:flex;flex-direction:column;align-items:flex-start;gap:5px;flex:0 0 auto}
+.top-brand .float-name{font-size:12.5px}
+.top-face .float-pill{font-size:10.5px;gap:4px}
+.top-face .float-pill i{width:5px;height:5px;flex:0 0 5px}
+.top-metrics{display:flex;align-items:center;flex:1;min-width:0;justify-content:space-between}
+.top-metric{
+  display:flex;flex-direction:column;gap:1px;min-width:0;flex:1;padding:0 11px;
+  border-left:1px solid var(--f-line);
+}
+.top-metric:first-child{padding-left:14px}
+.top-metric:last-child{padding-right:0}
+.top-metric[data-metric="decode"]{--tm-a:var(--f-decode-a)}
+.top-metric[data-metric="prefill"]{--tm-a:var(--f-prefill-a)}
+.top-metric[data-metric="spec"]{--tm-a:var(--f-spec-a)}
+.top-caption{font-size:10px;line-height:1.15;letter-spacing:.3px;color:var(--f-muted);white-space:nowrap}
+.top-value{display:flex;align-items:baseline;gap:4px;min-width:0;line-height:1.05;white-space:nowrap;overflow:hidden}
+.top-value b{font-size:21px;font-weight:720;letter-spacing:-.4px;color:var(--tm-a);font-variant-numeric:tabular-nums}
+.top-unit{font-size:10px;font-weight:600;letter-spacing:.1px;color:var(--f-muted);white-space:nowrap}
+body[data-style="top"] .float-card:active{cursor:grabbing}
 @media (prefers-reduced-motion:reduce){.float-body.is-switching{animation:none}}

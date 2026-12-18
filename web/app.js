@@ -2388,7 +2388,10 @@
     }
     hideCloseChoice();
     try {
-      const ok = await bridge.minimize_to_float(t("展开主界面"), t("透明度"), t("彻底退出"));
+      const ok = await bridge.minimize_to_float(
+        t("展开主界面"), t("透明度"), t("彻底退出"),
+        t("悬浮窗形态"), t("方形 · 右下角"), t("顶部横条 · 居中")
+      );
       if (ok === false) toast("最小化失败", true);
     } catch (e) {
       toast("最小化失败", true);

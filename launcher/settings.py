@@ -67,6 +67,7 @@ DEFAULTS = {
     "stop_engine_on_exit": True,
     "watchdog_seconds": 45,
     "float_opacity": 0.92,
+    "float_style": "square",
     "autostart": False,
     "autostart_hidden": True,
     "auto_model": "",
@@ -86,6 +87,13 @@ def _normalize_float_opacity(value) -> float:
     if value > 1:
         value /= 100.0
     return max(0.30, min(1.0, value))
+
+
+FLOAT_STYLES = ("square", "top")
+
+
+def _normalize_float_style(value) -> str:
+    return value if value in FLOAT_STYLES else "square"
 
 
 SETTINGS_FILE = DATA_DIR / "settings.json"
@@ -295,6 +303,7 @@ def load() -> dict:
     except (TypeError, ValueError):
         merged["peer_reserve_mib"] = 0
     merged["float_opacity"] = _normalize_float_opacity(merged.get("float_opacity"))
+    merged["float_style"] = _normalize_float_style(merged.get("float_style"))
     return merged
 
 
@@ -310,6 +319,7 @@ def save(settings: dict) -> dict:
     except (TypeError, ValueError):
         merged["peer_reserve_mib"] = 0
     merged["float_opacity"] = _normalize_float_opacity(merged.get("float_opacity"))
+    merged["float_style"] = _normalize_float_style(merged.get("float_style"))
     _write_json(SETTINGS_FILE, merged)
     return merged
 
