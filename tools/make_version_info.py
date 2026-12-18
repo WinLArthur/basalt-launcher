@@ -6,7 +6,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from launcher import __version__  # noqa: E402
 
 parts = (__version__.split(".") + ["0", "0", "0", "0"])[:4]
-quad = ", ".join(str(int(p)) if p.isdigit() else "0" for p in parts)
+# "0.3.2-dual.1": the numeric part of a pre-release tag is the leading digits.
+quad = ", ".join("".join(ch for ch in p.split("-")[0] if ch.isdigit()) or "0" for p in parts)
 out = Path(__file__).resolve().parent.parent / ".version_info.txt"
 out.write_text(f"""VSVersionInfo(
   ffi=FixedFileInfo(filevers=({quad}), prodvers=({quad}), mask=0x3f, flags=0x0,

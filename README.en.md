@@ -1,7 +1,9 @@
 # Basalt Launcher
 
-[![version](https://img.shields.io/badge/version-0.3.2-blue)](https://github.com/Hjialiang/basalt-launcher/releases)
+[![version](https://img.shields.io/badge/version-0.3.2--dual.1-blue)](https://github.com/WinLArthur/basalt-launcher/releases)
 [English](README.en.md) · [简体中文](README.md)
+
+> **Multi-GPU fork**: this repository is the independently released fork [WinLArthur/basalt-launcher](https://github.com/WinLArthur/basalt-launcher) based on upstream [Hjialiang/basalt-launcher](https://github.com/Hjialiang/basalt-launcher) v0.3.2, with multi-GPU support added. Its version carries a `dual` suffix; builds and downloads are on this repository's [Releases](https://github.com/WinLArthur/basalt-launcher/releases).
 
 A Windows GUI launcher for the [Basalt](https://github.com/jesdga95/basalt) inference engine: manage engine versions, pick `.basalt` model packs, tune launch parameters, watch hardware and engine metrics, and expose it on your LAN when needed. **It is not a chat product** — point your own agent or client at `http://127.0.0.1:8080/v1`.
 
@@ -17,9 +19,9 @@ Since 0.3.0 the UI runs in a **WebView2 window**: no extra Edge instance, no bro
 
 ## Install
 
-Latest: **[v0.3.2](https://github.com/Hjialiang/basalt-launcher/releases/latest)**
+Latest: **[v0.3.2-dual.1](https://github.com/WinLArthur/basalt-launcher/releases/tag/v0.3.2-dual.1)**
 
-1. Download `BasaltLauncher-v0.3.2-windows-x64.zip`
+1. Download `BasaltLauncher-v0.3.2-dual.1-windows-x64.zip`
 2. Extract to a writable folder (avoid `C:\Program Files` unless running as admin)
 3. Run `BasaltLauncher\BasaltLauncher.exe`
 
