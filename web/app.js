@@ -2388,7 +2388,7 @@
     }
     hideCloseChoice();
     try {
-      const ok = await bridge.minimize_to_float();
+      const ok = await bridge.minimize_to_float(t("展开主界面"), t("透明度"), t("彻底退出"));
       if (ok === false) toast("最小化失败", true);
     } catch (e) {
       toast("最小化失败", true);

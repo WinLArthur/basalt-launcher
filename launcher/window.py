@@ -30,6 +30,7 @@ FLOAT_OPACITY_STEPS = (100, 90, 80, 70, 60, 50, 40, 30)
 _NATIVE: dict = {
     "main": None, "float": None, "exiting": False,
     "opacity": FLOAT_OPACITY_DEFAULT, "menu": None,
+    "tray": None, "tray_menu": None, "labels": {},
 }
 
 
@@ -73,6 +74,102 @@ def _apply_float_opacity(percent: float | int, persist: bool = True) -> float:
     return target
 
 
+def _set_show_in_taskbar(window, show: bool) -> None:
+    """Remove/restore a native window's taskbar button (live, on the UI thread)."""
+    if not window:
+        return
+    try:
+        form = window.native
+        if form is None:
+            return
+        from System import Action
+        form.Invoke(Action(lambda: setattr(form, "ShowInTaskbar", bool(show))))
+    except Exception as exc:      # noqa: BLE001
+        log(f"设置任务栏图标失败：{exc}")
+
+
+def _hide_tray(dispose: bool = False) -> None:
+    tray = _NATIVE.get("tray")
+    if tray is None:
+        return
+    main_win = _NATIVE.get("main")
+    form = main_win.native if main_win else None
+
+    def act() -> None:
+        try:
+            tray.Visible = False
+            if dispose:
+                tray.Dispose()
+        except Exception as exc:      # noqa: BLE001
+            log(f"隐藏托盘图标失败：{exc}")
+
+    try:
+        if form is not None:
+            from System import Action
+            form.Invoke(Action(act))
+        else:
+            act()
+    except Exception as exc:      # noqa: BLE001
+        log(f"隐藏托盘图标失败：{exc}")
+    if dispose:
+        _NATIVE["tray"] = None
+        _NATIVE["tray_menu"] = None
+
+
+def _ensure_tray_icon() -> None:
+    """最小化时在系统托盘（右下角通知区域）显示图标；单击恢复主界面。"""
+    main_win = _NATIVE.get("main")
+    if not main_win:
+        return
+    form = main_win.native
+    if form is None:
+        return
+    try:
+        from System import Action
+
+        def act() -> None:
+            tray = _NATIVE.get("tray")
+            if tray is not None:
+                tray.Visible = True
+                return
+            try:
+                from System.Windows.Forms import (
+                    ContextMenuStrip, MouseButtons, NotifyIcon, ToolStripMenuItem, ToolStripSeparator,
+                )
+
+                tray = NotifyIcon()
+                tray.Icon = form.Icon
+                tray.Text = TITLE
+                labels = _NATIVE.get("labels") or {}
+                menu = ContextMenuStrip()
+                expand = ToolStripMenuItem(labels.get("expand") or "展开主界面")
+                expand.Click += lambda sender, args: restore_main_window()
+                menu.Items.Add(expand)
+                menu.Items.Add(ToolStripSeparator())
+                quit_item = ToolStripMenuItem(labels.get("quit") or "彻底退出")
+                quit_item.Click += lambda sender, args: _exit_launcher()
+                menu.Items.Add(quit_item)
+                tray.ContextMenuStrip = menu
+
+                def on_click(sender, args):
+                    try:
+                        if args.Button == MouseButtons.Left:
+                            restore_main_window()
+                    except Exception as exc:      # noqa: BLE001
+                        log(f"托盘点击处理失败：{exc}")
+
+                tray.MouseClick += on_click
+                tray.Visible = True
+                _NATIVE["tray"] = tray
+                _NATIVE["tray_menu"] = menu
+            except Exception as exc:      # noqa: BLE001
+                log(f"创建托盘图标失败：{exc}")
+
+        form.Invoke(Action(act))
+    except Exception as exc:      # noqa: BLE001
+        log(f"创建托盘图标失败：{exc}")
+
+
 def _show_float_menu(expand_label: str, opacity_label: str, quit_label: str) -> bool:
     """在鼠标位置弹出 WinForms 右键菜单：展开、透明度子菜单、退出。"""
     float_win = _NATIVE.get("float")
@@ -85,6 +182,12 @@ def _show_float_menu(expand_label: str, opacity_label: str, quit_label: str) -> 
         form = float_win.native
         if form is None:
             return False
+        if expand_label or opacity_label or quit_label:
+            _NATIVE["labels"] = {
+                "expand": expand_label or "展开主界面",
+                "opacity": opacity_label or "透明度",
+                "quit": quit_label or "彻底退出",
+            }
         menu = ContextMenuStrip()
         expand = ToolStripMenuItem(expand_label or "展开主界面")
         expand.Click += lambda sender, args: restore_main_window()
@@ -119,15 +222,25 @@ def _show_float_menu(expand_label: str, opacity_label: str, quit_label: str) -> 
 class _NativeBridge:
     """暴露给主界面 / 悬浮窗页面的 window.pywebview.api。"""
 
-    def minimize_to_float(self) -> bool:
+    def minimize_to_float(self, expand_label: str = "", opacity_label: str = "",
+                          quit_label: str = "") -> bool:
         float_win = _NATIVE.get("float")
         main_win = _NATIVE.get("main")
         if not float_win or not main_win:
             return False
         try:
+            if expand_label or quit_label:
+                _NATIVE["labels"] = {
+                    "expand": expand_label or "展开主界面",
+                    "opacity": opacity_label or "透明度",
+                    "quit": quit_label or "彻底退出",
+                }
             _apply_float_opacity(float(_NATIVE.get("opacity", FLOAT_OPACITY_DEFAULT)), persist=False)
-            float_win.show()
             main_win.hide()
+            _set_show_in_taskbar(main_win, False)
+            _set_show_in_taskbar(float_win, False)
+            float_win.show()
+            _ensure_tray_icon()
             return True
         except Exception as exc:      # noqa: BLE001
             log(f"最小化到悬浮窗失败：{exc}")
@@ -153,6 +266,9 @@ def restore_main_window() -> bool:
     try:
         if float_win:
             float_win.hide()
+        _hide_tray()
+        _set_show_in_taskbar(float_win, False)
+        _set_show_in_taskbar(main_win, True)
         main_win.show()
         main_win.restore()
         return True
@@ -166,6 +282,7 @@ def _exit_launcher() -> bool:
     if _NATIVE.get("exiting"):
         return True
     _NATIVE["exiting"] = True
+    _hide_tray(dispose=True)
     for key in ("float", "main"):
         win = _NATIVE.get(key)
         if not win:
