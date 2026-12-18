@@ -61,6 +61,41 @@ def _stored_float_style() -> str:
 
 
 FLOAT_CORNER_RADIUS = 24
+SNAP_MARGIN = 0
+SNAP_THRESHOLD = 48
+
+
+class _MonitorInfo(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.DWORD),
+        ("rcMonitor", wintypes.RECT),
+        ("rcWork", wintypes.RECT),
+        ("dwFlags", wintypes.DWORD),
+    ]
+
+
+def _primary_work_area() -> tuple[int, int, int, int]:
+    rect = wintypes.RECT()
+    try:
+        ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rect), 0)
+        return rect.left, rect.top, rect.right, rect.bottom
+    except Exception:      # noqa: BLE001
+        return 0, 0, 1920, 1032
+
+
+def _monitor_work_area(hwnd: int) -> tuple[int, int, int, int]:
+    """当前窗口所在显示器的工作区（物理像素，已排除任务栏）。"""
+    try:
+        user32 = ctypes.windll.user32
+        hmon = user32.MonitorFromWindow(wintypes.HWND(hwnd), 2)   # MONITOR_DEFAULTTONEAREST
+        info = _MonitorInfo()
+        info.cbSize = ctypes.sizeof(_MonitorInfo)
+        if hmon and user32.GetMonitorInfoW(hmon, ctypes.byref(info)):
+            work = info.rcWork
+            return work.left, work.top, work.right, work.bottom
+    except Exception:      # noqa: BLE001
+        pass
+    return _primary_work_area()
 
 
 def _shape_float_window(hwnd: int, width: int, height: int) -> None:
@@ -84,20 +119,65 @@ def _float_geometry(style: str) -> tuple[int, int, int, int]:
     """窗口外框像素 (x, y, w, h)：square 右下角 128×128；top 顶部居中 480×76。"""
     try:
         scale = dpi_scale()
-        user32 = ctypes.windll.user32
-        sw = user32.GetSystemMetrics(0) / scale
-        sh = user32.GetSystemMetrics(1) / scale
+        left, top, right, bottom = _primary_work_area()
+        margin = int(SNAP_MARGIN * scale)
+        w_top, h_top = int(480 * scale), int(76 * scale)
+        w_sq, h_sq = int(128 * scale), int(128 * scale)
+        if style == "top":
+            return int((left + right - w_top) / 2), top + margin, w_top, h_top
+        return right - w_sq - margin, bottom - h_sq - margin, w_sq, h_sq
     except Exception:      # noqa: BLE001
-        scale, sw, sh = 1.0, 1920.0, 1080.0
-    if style == "top":
-        w, h = 480, 76
-        x = max(0, int((sw - w) / 2))
-        y = 16
-    else:
-        w, h = 128, 128
-        x = max(0, int(sw - w - 38))
-        y = max(0, int(sh - h - 131))
-    return int(x * scale), int(y * scale), int(w * scale), int(h * scale)
+        if style == "top":
+            return 720, 12, 480, 76
+        return 1780, 892, 128, 128
+
+
+def _snap_float_window() -> bool:
+    """拖动结束后，靠近当前显示器边缘就把悬浮窗吸附过去（贴边、无留边）。"""
+    # 鼠标左键仍按着（还在拖）时不要抢位置；松手后的 mouseup / 尾随定时器会再来。
+    try:
+        if ctypes.windll.user32.GetAsyncKeyState(0x01) & 0x8000:
+            return False
+    except Exception:      # noqa: BLE001
+        pass
+    float_win = _NATIVE.get("float")
+    if not float_win:
+        return False
+    try:
+        form = float_win.native
+        if form is None:
+            return False
+        from System import Action
+        hwnd = int(form.Handle.ToInt64())
+        rect = wintypes.RECT()
+        ctypes.windll.user32.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(rect))
+        left, top, right, bottom = _monitor_work_area(hwnd)
+        scale = dpi_scale()
+        margin = int(SNAP_MARGIN * scale)
+        threshold = int(SNAP_THRESHOLD * scale)
+        w = rect.right - rect.left
+        h = rect.bottom - rect.top
+        x, y = rect.left, rect.top
+        if x - left <= threshold:
+            x = left + margin
+        elif right - (x + w) <= threshold:
+            x = right - w - margin
+        if y - top <= threshold:
+            y = top + margin
+        elif bottom - (y + h) <= threshold:
+            y = bottom - h - margin
+        if x == rect.left and y == rect.top:
+            return False
+
+        def move_now() -> None:
+            ctypes.windll.user32.SetWindowPos(
+                wintypes.HWND(hwnd), 0, x, y, 0, 0, 0x0001 | 0x0004 | 0x0010)
+
+        form.Invoke(Action(move_now))
+        return True
+    except Exception as exc:      # noqa: BLE001
+        log(f"悬浮窗边缘吸附失败：{exc}")
+        return False
 
 
 def _apply_float_style(style: str, persist: bool = True) -> str:
@@ -358,6 +438,9 @@ class _NativeBridge:
     def exit_launcher(self) -> bool:
         return _exit_launcher()
 
+    def snap_float_window(self) -> bool:
+        return _snap_float_window()
+
     def show_float_menu(self, expand_label: str = "", opacity_label: str = "",
                         quit_label: str = "", style_label: str = "",
                         square_label: str = "", top_label: str = "") -> bool:
@@ -427,6 +510,25 @@ def _on_float_closing() -> bool:
     if _NATIVE.get("main"):
         restore_main_window()
     return False
+
+
+_FLOAT_SNAP_TIMER = None
+
+
+def _on_float_moved(window, x=None, y=None) -> None:
+    """拖动时会持续收到 moved；尾随防抖，松手/暂停后尝试边缘吸附。"""
+    global _FLOAT_SNAP_TIMER
+    if _NATIVE.get("exiting"):
+        return
+    try:
+        if _FLOAT_SNAP_TIMER is not None:
+            _FLOAT_SNAP_TIMER.cancel()
+        timer = threading.Timer(0.35, _snap_float_window)
+        timer.daemon = True
+        timer.start()
+        _FLOAT_SNAP_TIMER = timer
+    except Exception:      # noqa: BLE001
+        pass
 
 
 def _after_gui_start() -> None:
@@ -703,6 +805,7 @@ def open_native(url: str, settings: dict) -> None:
                     "style": float_style})
     main_win.events.closing += _on_main_closing
     float_win.events.closing += _on_float_closing
+    float_win.events.moved += _on_float_moved
     log(f"窗口模式：内置 WebView2（DPI {dpi_scale():.2f}，窗口 {phys_w}x{phys_h}）")
     try:
         if icon.is_file():

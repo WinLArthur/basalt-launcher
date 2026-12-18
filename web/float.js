@@ -177,6 +177,15 @@
     if (!document.hidden) poll();
   });
 
+  // 拖动松手后让 Python 做屏幕边缘吸附（四边 / 四角，避开任务栏）。
+  window.addEventListener("mouseup", (ev) => {
+    if (ev.button !== 0) return;
+    const api = bridge();
+    if (api && typeof api.snap_float_window === "function") {
+      api.snap_float_window().catch(() => {});
+    }
+  });
+
   // 方形形态：三项指标轮流展示，一次只看一项，数据每次轮询都即时刷新。
   setInterval(() => {
     if (document.hidden) return;

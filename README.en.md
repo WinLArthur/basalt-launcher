@@ -1,6 +1,6 @@
 # Basalt Launcher
 
-[![version](https://img.shields.io/badge/version-0.3.2--dual.9-blue)](https://github.com/WinLArthur/basalt-launcher/releases)
+[![version](https://img.shields.io/badge/version-0.3.2--dual.10-blue)](https://github.com/WinLArthur/basalt-launcher/releases)
 [English](README.en.md) · [简体中文](README.md)
 
 > **Multi-GPU fork**: this repository is the independently released fork [WinLArthur/basalt-launcher](https://github.com/WinLArthur/basalt-launcher) based on upstream [Hjialiang/basalt-launcher](https://github.com/Hjialiang/basalt-launcher) v0.3.2, with multi-GPU support added. Its version carries a `dual` suffix; builds and downloads are on this repository's [Releases](https://github.com/WinLArthur/basalt-launcher/releases).
@@ -19,9 +19,9 @@ Since 0.3.0 the UI runs in a **WebView2 window**: no extra Edge instance, no bro
 
 ## Install
 
-Latest: **[v0.3.2-dual.9](https://github.com/WinLArthur/basalt-launcher/releases/tag/v0.3.2-dual.9)**
+Latest: **[v0.3.2-dual.10](https://github.com/WinLArthur/basalt-launcher/releases/tag/v0.3.2-dual.10)**
 
-1. Download `BasaltLauncher-v0.3.2-dual.9-windows-x64.zip`
+1. Download `BasaltLauncher-v0.3.2-dual.10-windows-x64.zip`
 2. Extract to a writable folder (avoid `C:\Program Files` unless running as admin)
 3. Run `BasaltLauncher\BasaltLauncher.exe`
 
@@ -123,7 +123,7 @@ Fallback chain:
 WebView2 window → Edge app window → default browser
 ```
 
-In the built-in window the close button first asks whether to **minimize to the floating window** (hides the main window and removes it from the taskbar, adds a system-tray icon at the bottom-right, and shows an always-on-top floating widget with 24px rounded corners. The default is a 128×128 square at the bottom-right with engine status and a rotating readout for decode speed / prefill speed / speculative decoding; its right-click **Floating window style** menu can switch to a 480×76 top-centered horizontal bar that shows all three metrics side by side. The right-click menu can also reopen the main UI, adjust opacity from 30%–100%, or quit; clicking the tray icon also restores the main window) or **quit completely** (stops the engine according to the close setting). Edge and browser modes still close by heartbeat timeout. Launching again focuses the existing window instead of starting a second server.
+In the built-in window the close button first asks whether to **minimize to the floating window** (hides the main window and removes it from the taskbar, adds a system-tray icon at the bottom-right, and shows an always-on-top floating widget with 24px rounded corners. The default is a 128×128 square at the bottom-right with engine status and a rotating readout for decode speed / prefill speed / speculative decoding; its right-click **Floating window style** menu can switch to a 480×76 top-centered horizontal bar that shows all three metrics side by side. After dragging the floating window, releasing it within 48px of the current monitor's edge snaps it flush to that edge with no extra margin. The right-click menu can also reopen the main UI, adjust opacity from 30%–100%, or quit; clicking the tray icon also restores the main window) or **quit completely** (stops the engine according to the close setting). Edge and browser modes still close by heartbeat timeout. Launching again focuses the existing window instead of starting a second server.
 
 ![Settings · window](docs/settings-window-en.png)
 
