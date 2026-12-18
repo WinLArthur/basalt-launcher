@@ -104,6 +104,10 @@ def _shape_float_window(hwnd: int, width: int, height: int) -> None:
         pref = ctypes.c_int(2)      # DWMWCP_ROUND
         ctypes.windll.dwmapi.DwmSetWindowAttribute(
             wintypes.HWND(hwnd), 33, ctypes.byref(pref), ctypes.sizeof(pref))
+        # DWMWA_BORDER_COLOR = DWMWA_COLOR_NONE (-2)：不要 Windows 画在圆角外的系统边框
+        none = ctypes.c_int(-2)
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(
+            wintypes.HWND(hwnd), 34, ctypes.byref(none), ctypes.sizeof(none))
     except Exception:      # noqa: BLE001
         pass
     try:
