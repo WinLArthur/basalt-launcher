@@ -60,6 +60,26 @@ def _stored_float_style() -> str:
     return style if style in ("square", "top") else "square"
 
 
+FLOAT_CORNER_RADIUS = 24
+
+
+def _shape_float_window(hwnd: int, width: int, height: int) -> None:
+    """Windows 11 平滑圆角 + Win32 区域兜底（两种形态统一 24px 大圆角）。"""
+    try:
+        pref = ctypes.c_int(2)      # DWMWCP_ROUND
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(
+            wintypes.HWND(hwnd), 33, ctypes.byref(pref), ctypes.sizeof(pref))
+    except Exception:      # noqa: BLE001
+        pass
+    try:
+        radius = FLOAT_CORNER_RADIUS
+        region = ctypes.windll.gdi32.CreateRoundRectRgn(
+            0, 0, width + 1, height + 1, radius * 2, radius * 2)
+        ctypes.windll.user32.SetWindowRgn(wintypes.HWND(hwnd), region, True)
+    except Exception as exc:      # noqa: BLE001
+        log(f"设置悬浮窗圆角失败：{exc}")
+
+
 def _float_geometry(style: str) -> tuple[int, int, int, int]:
     """窗口外框像素 (x, y, w, h)：square 右下角 128×128；top 顶部居中 480×76。"""
     try:
@@ -95,7 +115,9 @@ def _apply_float_style(style: str, persist: bool = True) -> str:
 
                 def move_resize() -> None:
                     # SWP_NOZORDER | SWP_NOACTIVATE：保持在最前，不抢焦点
+                    _shape_float_window(hwnd, w, h)
                     ctypes.windll.user32.SetWindowPos(hwnd, 0, x, y, w, h, 0x0004 | 0x0010)
+                    _shape_float_window(hwnd, w, h)
 
                 form.Invoke(Action(move_resize))
                 script = (
@@ -318,11 +340,11 @@ class _NativeBridge:
                     "square": square_label or "方形 · 右下角",
                     "top": top_label or "顶部横条 · 居中",
                 }
-            _apply_float_style(_NATIVE.get("style", _stored_float_style()), persist=False)
-            _apply_float_opacity(float(_NATIVE.get("opacity", FLOAT_OPACITY_DEFAULT)), persist=False)
             main_win.hide()
             _set_show_in_taskbar(main_win, False)
             _set_show_in_taskbar(float_win, False)
+            _apply_float_style(_NATIVE.get("style", _stored_float_style()), persist=False)
+            _apply_float_opacity(float(_NATIVE.get("opacity", FLOAT_OPACITY_DEFAULT)), persist=False)
             float_win.show()
             _ensure_tray_icon()
             return True
