@@ -5,6 +5,7 @@ import ctypes
 import os
 import subprocess
 import sys
+import threading
 import time
 import webbrowser
 from ctypes import wintypes
@@ -21,6 +22,112 @@ WEBVIEW2_KEYS = [
     (r"SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}", "pv"),
     (r"Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}", "pv"),
 ]
+
+# 内置 WebView2 窗口的关闭选择与悬浮窗（只在 native 窗口模式下存在）
+_NATIVE: dict = {"main": None, "float": None, "exiting": False}
+
+
+class _NativeBridge:
+    """暴露给主界面 / 悬浮窗页面的 window.pywebview.api。"""
+
+    def minimize_to_float(self) -> bool:
+        float_win = _NATIVE.get("float")
+        main_win = _NATIVE.get("main")
+        if not float_win or not main_win:
+            return False
+        try:
+            float_win.show()
+            main_win.hide()
+            return True
+        except Exception as exc:      # noqa: BLE001
+            log(f"最小化到悬浮窗失败：{exc}")
+            return False
+
+    def show_main(self) -> bool:
+        return restore_main_window()
+
+    def exit_launcher(self) -> bool:
+        return _exit_launcher()
+
+
+def restore_main_window() -> bool:
+    """从悬浮窗回到主界面：隐藏悬浮窗，重新显示并激活主窗口。"""
+    main_win = _NATIVE.get("main")
+    float_win = _NATIVE.get("float")
+    if not main_win:
+        return False
+    try:
+        if float_win:
+            float_win.hide()
+        main_win.show()
+        main_win.restore()
+        return True
+    except Exception as exc:      # noqa: BLE001
+        log(f"恢复主窗口失败：{exc}")
+        return False
+
+
+def _exit_launcher() -> bool:
+    """真正退出：放行 closing 事件并销毁主窗口和悬浮窗。"""
+    if _NATIVE.get("exiting"):
+        return True
+    _NATIVE["exiting"] = True
+    for key in ("float", "main"):
+        win = _NATIVE.get(key)
+        if not win:
+            continue
+        try:
+            win.destroy()
+        except Exception as exc:      # noqa: BLE001
+            log(f"关闭窗口失败：{exc}")
+    return True
+
+
+def _on_main_closing() -> bool:
+    """拦截右上角关闭：页面上先让用户选择最小化到悬浮窗或彻底退出。"""
+    if _NATIVE.get("exiting"):
+        return True
+    main_win = _NATIVE.get("main")
+    if not main_win or not main_win.events.loaded.is_set():
+        return True
+    # 不能在 WinForms 的 FormClosing 事件里同步 evaluate_js（会等同一个 UI 线程）。
+    def ask() -> None:
+        try:
+            main_win.run_js("window.__basaltShowCloseChoice && window.__basaltShowCloseChoice()")
+        except Exception as exc:      # noqa: BLE001
+            log(f"显示关闭选择失败：{exc}")
+
+    threading.Thread(target=ask, daemon=True).start()
+    return False
+
+
+def _on_float_closing() -> bool:
+    """悬浮窗关闭（Alt+F4 等）时回主界面；彻底退出由悬浮窗上的退出按钮负责。"""
+    if _NATIVE.get("exiting"):
+        return True
+    if _NATIVE.get("main"):
+        restore_main_window()
+    return False
+
+
+def _after_gui_start() -> None:
+    """GUI 线程就绪后，把悬浮窗做成不在任务栏出现的置顶小工具窗。"""
+    float_win = _NATIVE.get("float")
+    if not float_win:
+        return
+    try:
+        form = float_win.native
+        if form is None:
+            return
+        from System import Action      # pythonnet；只在 WebView2 原生窗口路径里可用
+
+        def apply() -> None:
+            form.ShowInTaskbar = False
+            form.TopMost = True
+
+        form.Invoke(Action(apply))
+    except Exception as exc:      # noqa: BLE001
+        log(f"悬浮窗样式初始化失败（可忽略）：{exc}")
 
 
 def log(message: str) -> None:
@@ -249,17 +356,38 @@ def open_native(url: str, settings: dict) -> None:
     screen_h = user32.GetSystemMetrics(1)
     phys_w = min(int(width * scale), max(800, screen_w - 40))
     phys_h = min(int(height * scale), max(600, screen_h - 80))
-    wv.create_window(
+    bridge = _NativeBridge()
+    main_win = wv.create_window(
         TITLE, url,
         width=phys_w, height=phys_h,
         min_size=(int(900 * scale), int(600 * scale)),
-        background_color="#f7f8fa",
+        background_color="#f7f8fa", js_api=bridge,
     )
+    float_url = url.rstrip("/") + "/float.html"
+    float_w, float_h = 392, 164
+    screen_w_dip = user32.GetSystemMetrics(0) / scale
+    screen_h_dip = user32.GetSystemMetrics(1) / scale
+    float_x = max(8, int(screen_w_dip - float_w - 22))
+    float_y = max(8, int(screen_h_dip - float_h - 92))
+    float_win = wv.create_window(
+        "Basalt 悬浮窗", float_url,
+        width=float_w, height=float_h, x=float_x, y=float_y,
+        min_size=(300, 120), resizable=False, frameless=True,
+        easy_drag=False, on_top=True, hidden=True, focus=False,
+        background_color="#151922", js_api=bridge,
+    )
+    _NATIVE.update({"main": main_win, "float": float_win, "exiting": False})
+    main_win.events.closing += _on_main_closing
+    float_win.events.closing += _on_float_closing
     log(f"窗口模式：内置 WebView2（DPI {dpi_scale():.2f}，窗口 {phys_w}x{phys_h}）")
-    if icon.is_file():
-        wv.start(private_mode=False, storage_path=str(storage), icon=str(icon))
-    else:
-        wv.start(private_mode=False, storage_path=str(storage))
+    try:
+        if icon.is_file():
+            wv.start(private_mode=False, storage_path=str(storage), icon=str(icon),
+                     func=_after_gui_start)
+        else:
+            wv.start(private_mode=False, storage_path=str(storage), func=_after_gui_start)
+    finally:
+        _NATIVE.update({"main": None, "float": None, "exiting": False})
 
 
 def open_window(url: str, settings: dict) -> str:

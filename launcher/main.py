@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import ctypes
+import json
 import socket
 import sys
 import time
@@ -76,6 +77,16 @@ def show_existing_window(port: int, settings: dict) -> None:
     if windows:
         winmod.focus_window(windows[0])
         return
+    # 主窗口可能被“最小化到悬浮窗”隐藏了：请已有实例恢复主窗口。
+    try:
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/window/restore",
+            data=b"{}", headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=2.0) as resp:
+            if json.loads(resp.read().decode("utf-8")).get("ok"):
+                return
+    except Exception:      # noqa: BLE001
+        pass
     mode = str((settings or {}).get("window_mode") or "webview").strip().lower()
     if mode == "none":
         return

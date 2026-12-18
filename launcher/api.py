@@ -581,6 +581,10 @@ class Handler(BaseHTTPRequestHandler):
         body = self._body()
         settings = cfg.load()
 
+        if path == "/api/window/restore":
+            self._json({"ok": winmod.restore_main_window()})
+            return
+
         if path == "/api/fix/run":
             target = str(body.get("target") or "").strip()
             ok, message = fixers.start(target, settings)

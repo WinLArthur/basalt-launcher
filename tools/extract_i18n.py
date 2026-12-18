@@ -18,7 +18,7 @@ def add(text: str, where: str) -> None:
 
 
 # ---------- 前端 ----------
-for name in ("index.html", "login.html"):
+for name in ("index.html", "login.html", "float.html"):
     body = (ROOT / "web" / name).read_text(encoding="utf-8")
     body = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", body, flags=re.S)
     for m in re.findall(r">([^<>{}]*[\u4e00-\u9fff][^<>{}]*)<", body):
@@ -26,7 +26,7 @@ for name in ("index.html", "login.html"):
     for m in re.findall(r'(?:placeholder|title|aria-label)="([^"]*[\u4e00-\u9fff][^"]*)"', body):
         add(m, name)
 
-for name in ("app.js", "login.js"):
+for name in ("app.js", "login.js", "float.js"):
     text = (ROOT / "web" / name).read_text(encoding="utf-8")
     for m in re.findall(r'"([^"\n]*[\u4e00-\u9fff][^"\n]*)"', text):
         add(m, name)

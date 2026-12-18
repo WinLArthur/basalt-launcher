@@ -2366,6 +2366,52 @@
     if (modal) modal.hidden = true;
   }
 
+  /* ---- 关闭启动器：最小化到悬浮窗 / 彻底退出 ---- */
+  function hideCloseChoice() {
+    const modal = $("#close-modal");
+    if (modal) modal.hidden = true;
+  }
+
+  function showCloseChoice() {
+    const modal = $("#close-modal");
+    if (!modal) return;
+    modal.hidden = false;
+    const first = $("#close-minimize");
+    if (first) first.focus();
+  }
+
+  async function minimizeToFloat() {
+    const bridge = window.pywebview && window.pywebview.api;
+    if (!bridge || typeof bridge.minimize_to_float !== "function") {
+      toast("仅内置窗口支持悬浮窗", true);
+      return;
+    }
+    hideCloseChoice();
+    try {
+      const ok = await bridge.minimize_to_float();
+      if (ok === false) toast("最小化失败", true);
+    } catch (e) {
+      toast("最小化失败", true);
+    }
+  }
+
+  async function exitLauncher() {
+    const bridge = window.pywebview && window.pywebview.api;
+    if (!bridge || typeof bridge.exit_launcher !== "function") {
+      toast("仅内置窗口支持退出选择", true);
+      return;
+    }
+    hideCloseChoice();
+    try {
+      await bridge.exit_launcher();
+    } catch (e) {
+      toast("退出失败", true);
+    }
+  }
+
+  // 原生窗口的 closing 事件被拦截后，由 Python 侧调用这个入口。
+  window.__basaltShowCloseChoice = showCloseChoice;
+
   async function confirmRemoveEngine() {
     const modal = $("#eng-modal");
     const path = modal.dataset.path || "";
@@ -2472,6 +2518,20 @@
     on("#ov-start", "click", async () => { await startEngine(); go("run"); });
     on("#ov-stop", "click", stopEngine);
     on("#ov-restart", "click", restartEngine);
+    // 关闭启动器时的选择
+    on("#close-minimize", "click", minimizeToFloat);
+    on("#close-exit", "click", exitLauncher);
+    on("#close-cancel", "click", hideCloseChoice);
+    on("#close-modal", "click", (ev) => {
+      if (ev.target === ev.currentTarget) hideCloseChoice();
+    });
+    document.addEventListener("keydown", (ev) => {
+      const modal = $("#close-modal");
+      if (ev.key === "Escape" && modal && !modal.hidden) {
+        ev.preventDefault();
+        hideCloseChoice();
+      }
+    });
     // 热门模型（来源在设置里选）
     on("#hot-refresh", "click", () => { loadHot(true); toast("正在刷新榜单…"); });
     on("#hot-source-btn", "click", () => { go("settings"); });

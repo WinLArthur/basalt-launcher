@@ -575,6 +575,37 @@ html[data-i18n-pending] body{visibility:hidden}
 .modal-warn{color:var(--fail);font-size:11.5px;margin-top:4px}
 .modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
 
+/* 关闭启动器：最小化到悬浮窗 / 彻底退出 */
+.close-dialog{width:min(470px,94vw);padding:22px}
+.close-dialog-head{display:flex;gap:12px;align-items:center;margin-bottom:16px}
+.close-dialog-icon{
+  display:flex;align-items:center;justify-content:center;width:42px;height:42px;flex:0 0 42px;
+  border-radius:11px;color:var(--accent);background:var(--accent-soft);
+}
+.close-dialog-icon svg{width:24px;height:24px}
+.close-dialog .modal-title{font-size:16px;margin-bottom:2px}
+.close-dialog-sub{font-size:12.5px;color:var(--muted);line-height:1.5}
+.close-choices{display:flex;flex-direction:column;gap:10px}
+.close-option{
+  display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;text-align:left;
+  border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--text);
+  font:inherit;cursor:pointer;transition:border-color .15s,background .15s,transform .1s;
+}
+.close-option:hover{border-color:var(--accent-line);background:var(--accent-soft)}
+.close-option:active{transform:translateY(1px)}
+.close-option:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.close-option-icon{
+  display:flex;align-items:center;justify-content:center;width:36px;height:36px;flex:0 0 36px;
+  border-radius:10px;color:var(--accent);background:var(--accent-soft);
+}
+.close-option-icon svg{width:21px;height:21px}
+.close-option-body{display:flex;flex-direction:column;gap:2px;min-width:0}
+.close-option-body b{font-size:13.5px;font-weight:600}
+.close-option-body small{font-size:11.5px;color:var(--muted);line-height:1.45}
+.close-option.danger:hover{border-color:var(--fail-line);background:var(--fail-soft)}
+.close-option.danger .close-option-icon{color:var(--fail);background:var(--fail-soft)}
+.close-dialog .modal-actions{margin-top:14px}
+
 /* 自检修复 */
 .item-action{margin-left:auto;flex:0 0 auto;align-self:center}
 .fix-log{margin:2px 0 0;max-height:200px;overflow:auto;font-family:"Cascadia Mono",Consolas,monospace;font-size:11px;line-height:1.6;color:var(--muted);white-space:pre-wrap;word-break:break-all}
