@@ -66,6 +66,7 @@ DEFAULTS = {
     "web_token": "",
     "stop_engine_on_exit": True,
     "watchdog_seconds": 45,
+    "float_opacity": 0.92,
     "autostart": False,
     "autostart_hidden": True,
     "auto_model": "",
@@ -75,6 +76,17 @@ DEFAULTS = {
 
 WINDOW_MODES = ("webview", "edge", "browser", "none")
 GPU_MODES = ("peer", "split", "pool")
+
+
+def _normalize_float_opacity(value) -> float:
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return 0.92
+    if value > 1:
+        value /= 100.0
+    return max(0.30, min(1.0, value))
+
 
 SETTINGS_FILE = DATA_DIR / "settings.json"
 MODELS_FILE = DATA_DIR / "models.json"
@@ -282,6 +294,7 @@ def load() -> dict:
         merged["peer_reserve_mib"] = max(0, int(merged.get("peer_reserve_mib") or 0))
     except (TypeError, ValueError):
         merged["peer_reserve_mib"] = 0
+    merged["float_opacity"] = _normalize_float_opacity(merged.get("float_opacity"))
     return merged
 
 
@@ -296,6 +309,7 @@ def save(settings: dict) -> dict:
         merged["peer_reserve_mib"] = max(0, int(merged.get("peer_reserve_mib") or 0))
     except (TypeError, ValueError):
         merged["peer_reserve_mib"] = 0
+    merged["float_opacity"] = _normalize_float_opacity(merged.get("float_opacity"))
     _write_json(SETTINGS_FILE, merged)
     return merged
 

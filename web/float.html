@@ -18,24 +18,14 @@
 <link rel="stylesheet" href="float.css">
 </head>
 <body>
-<div class="float-card">
-  <header class="float-head pywebview-drag-region">
+<div class="float-card pywebview-drag-region" id="float-card">
+  <div class="float-head">
     <span class="float-brand"><img src="icon-256.png" alt=""><span>Basalt</span></span>
     <span class="float-pill" id="float-pill" data-phase="idle"><i></i><span id="float-state">未运行</span></span>
-  </header>
-  <div class="float-main pywebview-drag-region">
-    <div class="float-model" id="float-model">未选择模型</div>
-    <div class="float-stats"><b id="float-speed">—</b><span id="float-detail"></span></div>
   </div>
-  <div class="float-actions">
-    <button class="fl-btn primary" id="float-expand" type="button">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M10 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-4"/></svg>
-      <span>展开主界面</span>
-    </button>
-    <button class="fl-btn ghost" id="float-exit" type="button">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v9"/><path d="M6.6 6.6a8 8 0 1 0 10.8 0"/></svg>
-      <span>退出</span>
-    </button>
+  <div class="float-main">
+    <span class="float-speed-label">解码速度</span>
+    <b class="float-speed" id="float-speed">—</b>
   </div>
 </div>
 <script src="i18n.js?v=0.3.2"></script>

@@ -1,4 +1,4 @@
-/* Basalt 启动器 · 最小化后的悬浮窗 */
+/* Basalt 启动器 · 最小化后的精简悬浮窗（操作全部在右键菜单） */
 (() => {
   "use strict";
 
@@ -16,28 +16,8 @@
     }
   }
 
-  function trf(text, vars) {
-    let out = tr(text);
-    Object.keys(vars || {}).forEach((name) => {
-      out = out.split("{" + name + "}").join(String(vars[name]));
-    });
-    return out;
-  }
-
   function bridge() {
     return (window.pywebview && window.pywebview.api) || null;
-  }
-
-  async function expandMain() {
-    const api = bridge();
-    if (!api || typeof api.show_main !== "function") return;
-    try { await api.show_main(); } catch (e) { /* 页面可能已经隐藏 */ }
-  }
-
-  async function exitLauncher() {
-    const api = bridge();
-    if (!api || typeof api.exit_launcher !== "function") return;
-    try { await api.exit_launcher(); } catch (e) { /* 窗口已销毁 */ }
   }
 
   function fmtNumber(value, digits) {
@@ -65,17 +45,8 @@
 
   function render(data) {
     const engine = (data && data.engine) || {};
-    const settings = (data && data.settings) || {};
-    const meta = (data && data.model_meta) || {};
     const phase = engine.phase || "idle";
     setPhase(phase);
-
-    let model = engine.model || meta.name || "";
-    if (!model && settings.last_model) {
-      model = String(settings.last_model).split("\\").pop().replace(/\.basalt$/i, "");
-    }
-    $("float-model").textContent = model || tr("未选择模型");
-    $("float-model").title = model || "";
 
     const speed = $("float-speed");
     if (phase === "loaded" || phase === "external") {
@@ -92,13 +63,6 @@
       speed.textContent = tr("等待启动");
       speed.title = "";
     }
-
-    const bits = [];
-    if (data && data.engine_version) bits.push(`Basalt ${data.engine_version}`);
-    if ((phase === "loaded" || phase === "external") && engine.port) {
-      bits.push(trf("端口 {p}", { p: engine.port }));
-    }
-    $("float-detail").textContent = bits.join(" · ");
   }
 
   async function poll() {
@@ -115,14 +79,14 @@
     }
   }
 
-  $("float-expand").addEventListener("click", expandMain);
-  $("float-exit").addEventListener("click", exitLauncher);
-  document.querySelectorAll(".pywebview-drag-region").forEach((el) => {
-    el.addEventListener("dblclick", expandMain);
+  // 所有操作走右键菜单：展开主界面 / 透明度（30%–100%）/ 彻底退出。
+  document.addEventListener("contextmenu", (ev) => {
+    const api = bridge();
+    if (!api || typeof api.show_float_menu !== "function") return;
+    ev.preventDefault();
+    api.show_float_menu(tr("展开主界面"), tr("透明度"), tr("彻底退出")).catch(() => {});
   });
-  document.addEventListener("keydown", (ev) => {
-    if (ev.key === "Escape") expandMain();
-  });
+
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) poll();
   });

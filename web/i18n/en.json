@@ -740,5 +740,7 @@
   "退出": "Quit",
   "退出启动器，并按设置处理引擎": "Exit the launcher and handle the engine per your settings",
   "退出失败": "Exit failed",
-  "隐藏主窗口，保留悬浮窗随时展开": "Hide the main window and keep a floating widget ready to reopen it"
+  "隐藏主窗口，保留悬浮窗随时展开": "Hide the main window and keep a floating widget ready to reopen it",
+  "透明度": "Opacity",
+  "内置窗口的关闭按钮会先询问：最小化到悬浮窗，或彻底退出。悬浮窗置顶显示，只显示状态和解码速度；右键可展开主界面、调整透明度或退出。Edge / 浏览器模式不支持悬浮窗。": "The built-in window's close button first asks whether to minimize to the floating window or quit completely. The floating window stays on top and shows only status and decode speed; right-click it to reopen the main window, adjust opacity (30%–100%), or quit. Edge and browser modes do not support the floating window."
 }

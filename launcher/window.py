@@ -24,7 +24,96 @@ WEBVIEW2_KEYS = [
 ]
 
 # 内置 WebView2 窗口的关闭选择与悬浮窗（只在 native 窗口模式下存在）
-_NATIVE: dict = {"main": None, "float": None, "exiting": False}
+FLOAT_OPACITY_DEFAULT = 0.92
+FLOAT_OPACITY_MIN = 0.30
+FLOAT_OPACITY_STEPS = (100, 90, 80, 70, 60, 50, 40, 30)
+_NATIVE: dict = {
+    "main": None, "float": None, "exiting": False,
+    "opacity": FLOAT_OPACITY_DEFAULT, "menu": None,
+}
+
+
+def _clamp_opacity(value) -> float:
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return FLOAT_OPACITY_DEFAULT
+    if value > 1:
+        value /= 100.0
+    return max(FLOAT_OPACITY_MIN, min(1.0, value))
+
+
+def _stored_float_opacity() -> float:
+    try:
+        return _clamp_opacity(cfg.load().get("float_opacity", FLOAT_OPACITY_DEFAULT))
+    except Exception:      # noqa: BLE001
+        return FLOAT_OPACITY_DEFAULT
+
+
+def _apply_float_opacity(percent: float | int, persist: bool = True) -> float:
+    """设置悬浮窗整体透明度（30%–100%）；percent 可为 0.3 或 30 两种写法。"""
+    target = _clamp_opacity(percent)
+    _NATIVE["opacity"] = target
+    float_win = _NATIVE.get("float")
+    if float_win is not None:
+        try:
+            form = float_win.native
+            if form is not None:
+                from System import Action
+                form.Invoke(Action(lambda: setattr(form, "Opacity", target)))
+        except Exception as exc:      # noqa: BLE001
+            log(f"设置悬浮窗透明度失败：{exc}")
+    if persist:
+        try:
+            current = cfg.load()
+            current["float_opacity"] = round(target, 2)
+            cfg.save(current)
+        except Exception as exc:      # noqa: BLE001
+            log(f"保存悬浮窗透明度失败：{exc}")
+    return target
+
+
+def _show_float_menu(expand_label: str, opacity_label: str, quit_label: str) -> bool:
+    """在鼠标位置弹出 WinForms 右键菜单：展开、透明度子菜单、退出。"""
+    float_win = _NATIVE.get("float")
+    if not float_win:
+        return False
+    try:
+        from System import Action
+        from System.Windows.Forms import ContextMenuStrip, Cursor, ToolStripMenuItem, ToolStripSeparator
+
+        form = float_win.native
+        if form is None:
+            return False
+        menu = ContextMenuStrip()
+        expand = ToolStripMenuItem(expand_label or "展开主界面")
+        expand.Click += lambda sender, args: restore_main_window()
+        menu.Items.Add(expand)
+        menu.Items.Add(ToolStripSeparator())
+
+        current = int(round(float(_NATIVE.get("opacity", FLOAT_OPACITY_DEFAULT)) * 100))
+        opacity_menu = ToolStripMenuItem(f"{opacity_label or '透明度'} ({current}%)")
+        for pct in FLOAT_OPACITY_STEPS:
+            item = ToolStripMenuItem(f"{pct}%")
+            item.Checked = (pct == current)
+            item.Click += (lambda sender, args, p=pct: _apply_float_opacity(p / 100.0))
+            opacity_menu.DropDownItems.Add(item)
+        menu.Items.Add(opacity_menu)
+        menu.Items.Add(ToolStripSeparator())
+
+        quit_item = ToolStripMenuItem(quit_label or "彻底退出")
+        quit_item.Click += lambda sender, args: _exit_launcher()
+        menu.Items.Add(quit_item)
+        _NATIVE["menu"] = menu
+
+        def show_now() -> None:
+            menu.Show(Cursor.Position)
+
+        form.Invoke(Action(show_now))
+        return True
+    except Exception as exc:      # noqa: BLE001
+        log(f"悬浮窗右键菜单失败：{exc}")
+        return False
 
 
 class _NativeBridge:
@@ -36,6 +125,7 @@ class _NativeBridge:
         if not float_win or not main_win:
             return False
         try:
+            _apply_float_opacity(float(_NATIVE.get("opacity", FLOAT_OPACITY_DEFAULT)), persist=False)
             float_win.show()
             main_win.hide()
             return True
@@ -48,6 +138,10 @@ class _NativeBridge:
 
     def exit_launcher(self) -> bool:
         return _exit_launcher()
+
+    def show_float_menu(self, expand_label: str = "", opacity_label: str = "",
+                        quit_label: str = "") -> bool:
+        return _show_float_menu(expand_label, opacity_label, quit_label)
 
 
 def restore_main_window() -> bool:
@@ -124,6 +218,7 @@ def _after_gui_start() -> None:
         def apply() -> None:
             form.ShowInTaskbar = False
             form.TopMost = True
+            form.Opacity = float(_NATIVE.get("opacity", FLOAT_OPACITY_DEFAULT))
 
         form.Invoke(Action(apply))
     except Exception as exc:      # noqa: BLE001
@@ -364,7 +459,7 @@ def open_native(url: str, settings: dict) -> None:
         background_color="#f7f8fa", js_api=bridge,
     )
     float_url = url.rstrip("/") + "/float.html"
-    float_w, float_h = 392, 164
+    float_w, float_h = 280, 88
     screen_w_dip = user32.GetSystemMetrics(0) / scale
     screen_h_dip = user32.GetSystemMetrics(1) / scale
     float_x = max(8, int(screen_w_dip - float_w - 22))
@@ -372,11 +467,12 @@ def open_native(url: str, settings: dict) -> None:
     float_win = wv.create_window(
         "Basalt 悬浮窗", float_url,
         width=float_w, height=float_h, x=float_x, y=float_y,
-        min_size=(300, 120), resizable=False, frameless=True,
+        min_size=(220, 76), resizable=False, frameless=True,
         easy_drag=False, on_top=True, hidden=True, focus=False,
         background_color="#151922", js_api=bridge,
     )
-    _NATIVE.update({"main": main_win, "float": float_win, "exiting": False})
+    _NATIVE.update({"main": main_win, "float": float_win, "exiting": False,
+                    "opacity": _stored_float_opacity(), "menu": None})
     main_win.events.closing += _on_main_closing
     float_win.events.closing += _on_float_closing
     log(f"窗口模式：内置 WebView2（DPI {dpi_scale():.2f}，窗口 {phys_w}x{phys_h}）")
@@ -387,7 +483,7 @@ def open_native(url: str, settings: dict) -> None:
         else:
             wv.start(private_mode=False, storage_path=str(storage), func=_after_gui_start)
     finally:
-        _NATIVE.update({"main": None, "float": None, "exiting": False})
+        _NATIVE.update({"main": None, "float": None, "exiting": False, "menu": None})
 
 
 def open_window(url: str, settings: dict) -> str:
