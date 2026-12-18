@@ -434,6 +434,20 @@ class Handler(BaseHTTPRequestHandler):
                 "version": LAUNCHER_VERSION,
             })
             return
+        if path == "/api/float":
+            # 悬浮窗专用轻量状态：只带轮换指标需要的字段，不包含 machine / settings / api_key。
+            state = eng.manager.status(settings)
+            live = state.get("live") or {}
+            self._json({
+                "ok": True,
+                "engine": {
+                    "phase": state.get("phase") or "idle",
+                    "error": state.get("error") or "",
+                    "live": {"last": live.get("last") or {}},
+                    "samples": state.get("samples") or [],
+                },
+            })
+            return
         if path == "/api/models":
             self._json({"ok": True, "models": mod.scan(settings),
                         "settings": public_settings(settings)})
