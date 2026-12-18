@@ -1,4 +1,4 @@
-/* Basalt 启动器 · 最小化后的精简悬浮窗（轮换指标，操作在右键菜单） */
+/* Basalt 启动器 · 最小化后的方形悬浮窗（轮换指标，操作在右键菜单） */
 (() => {
   "use strict";
 
@@ -9,7 +9,6 @@
   };
   const METRICS = ["decode", "prefill", "spec"];
   const METRIC_LABELS = { decode: "解码速度", prefill: "预填充速度", spec: "投机解码" };
-  const SPARK_COUNT = 14;
   const ROTATE_MS = 3600;
   const POLL_MS = 500;
 
@@ -19,7 +18,6 @@
     engine: {}, phase: "idle", error: "",
     values: { decode: 0, prefill: 0, spec: null },
   };
-  const histories = { decode: [], prefill: [], spec: [] };
 
   function tr(text) {
     try {
@@ -56,31 +54,9 @@
     return speed;
   }
 
-  const sparkBox = $("float-spark");
-  const sparkBars = [];
-  for (let i = 0; i < SPARK_COUNT; i += 1) {
-    const bar = document.createElement("i");
-    sparkBox.appendChild(bar);
-    sparkBars.push(bar);
-  }
-
-  function drawSpark(key) {
-    const values = histories[key] || [];
-    const max = Math.max(1, ...values);
-    for (let i = 0; i < sparkBars.length; i += 1) {
-      const at = i - (sparkBars.length - values.length);
-      const value = at >= 0 ? Math.max(0, Number(values[at]) || 0) : 0;
-      sparkBars[i].style.height = (value > 0 ? Math.max(3, Math.round(25 * Math.min(1, value / max))) : 1) + "px";
-      sparkBars[i].style.opacity = value > 0
-        ? (0.55 + 0.45 * Math.min(1, value / max)).toFixed(2)
-        : "0.18";
-    }
-  }
-
   function readValues(engine, phase) {
     const active = phase === "loaded" || phase === "external";
-    const live = engine.live || {};
-    const last = live.last || {};
+    const last = ((engine.live || {}).last) || {};
     const decode = active ? decodeSpeed(engine) : 0;
     const prefill = active ? Math.max(0, Number(last.prompt_tps) || 0) : 0;
     const drafts = Number(last.drafts) || 0;
@@ -88,19 +64,6 @@
       ? Math.max(0, Math.min(100, (Number(last.drafts_ok) || 0) / drafts * 100))
       : null;
     return { decode, prefill, spec };
-  }
-
-  function recordHistories(values, phase) {
-    const active = phase === "loaded" || phase === "external";
-    METRICS.forEach((key) => {
-      const list = histories[key];
-      if (!active) {
-        list.length = 0;
-        return;
-      }
-      list.push(values[key] === null ? 0 : (Number(values[key]) || 0));
-      if (list.length > SPARK_COUNT) list.shift();
-    });
   }
 
   function pulse(el) {
@@ -147,11 +110,7 @@
       speed.title = tip;
     }
     if (unit) unit.textContent = unitText;
-    drawSpark(key);
-    if (animate) {
-      pulse($("float-readout"));
-      pulse($("float-spark"));
-    }
+    if (animate) pulse($("float-body"));
   }
 
   function render(data) {
@@ -160,10 +119,8 @@
     const active = phase === "loaded" || phase === "external";
     if (!active) metricIndex = 0;
 
-    const values = readValues(engine, phase);
-    snapshot = { engine, phase, error: engine.error || "", values };
+    snapshot = { engine, phase, error: engine.error || "", values: readValues(engine, phase) };
     setPhase(phase);
-    recordHistories(values, phase);
     renderMetric(false);
   }
 
@@ -179,7 +136,6 @@
       const state = $("float-state");
       if (state) state.textContent = tr("连接中断");
       snapshot = { engine: {}, phase: "error", error: "", values: { decode: 0, prefill: 0, spec: null } };
-      METRICS.forEach((key) => { histories[key].length = 0; });
       renderMetric(false);
     } finally {
       pollBusy = false;

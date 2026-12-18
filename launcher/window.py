@@ -459,7 +459,8 @@ def open_native(url: str, settings: dict) -> None:
         background_color="#f7f8fa", js_api=bridge,
     )
     float_url = url.rstrip("/") + "/float.html"
-    float_w, float_h = 300, 132
+    # pywebview 的 WinForms 外框换算后约少 16×39 像素；请求 144×167 → 客户区约 128×128 的正方形
+    float_w, float_h = 144, 167
     screen_w_dip = user32.GetSystemMetrics(0) / scale
     screen_h_dip = user32.GetSystemMetrics(1) / scale
     float_x = max(8, int(screen_w_dip - float_w - 22))
@@ -467,7 +468,7 @@ def open_native(url: str, settings: dict) -> None:
     float_win = wv.create_window(
         "Basalt 悬浮窗", float_url,
         width=float_w, height=float_h, x=float_x, y=float_y,
-        min_size=(220, 76), resizable=False, frameless=True,
+        min_size=(100, 100), resizable=False, frameless=True,
         easy_drag=False, on_top=True, hidden=True, focus=False,
         background_color="#151922", js_api=bridge,
     )
