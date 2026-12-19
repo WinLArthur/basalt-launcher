@@ -1,6 +1,6 @@
 # Basalt Launcher
 
-[![version](https://img.shields.io/badge/version-0.3.2--dual.11-blue)](https://github.com/WinLArthur/basalt-launcher/releases)
+[![version](https://img.shields.io/badge/version-0.3.2--dual.12-blue)](https://github.com/WinLArthur/basalt-launcher/releases)
 [English](README.en.md) · [简体中文](README.md)
 
 > **Multi-GPU fork**: this repository is the independently released fork [WinLArthur/basalt-launcher](https://github.com/WinLArthur/basalt-launcher) based on upstream [Hjialiang/basalt-launcher](https://github.com/Hjialiang/basalt-launcher) v0.3.2, with multi-GPU support added. Its version carries a `dual` suffix; builds and downloads are on this repository's [Releases](https://github.com/WinLArthur/basalt-launcher/releases).
@@ -19,9 +19,9 @@ Since 0.3.0 the UI runs in a **WebView2 window**: no extra Edge instance, no bro
 
 ## Install
 
-Latest: **[v0.3.2-dual.11](https://github.com/WinLArthur/basalt-launcher/releases/tag/v0.3.2-dual.11)**
+Latest: **[v0.3.2-dual.12](https://github.com/WinLArthur/basalt-launcher/releases/tag/v0.3.2-dual.12)**
 
-1. Download `BasaltLauncher-v0.3.2-dual.11-windows-x64.zip`
+1. Download `BasaltLauncher-v0.3.2-dual.12-windows-x64.zip`
 2. Extract to a writable folder (avoid `C:\Program Files` unless running as admin)
 3. Run `BasaltLauncher\BasaltLauncher.exe`
 
@@ -72,7 +72,8 @@ Scans model folders for `.basalt` packs, imports them manually, sets the current
 ### Run
 
 - **Footprint estimate**: VRAM / RAM / disk, recomputed live as parameters change, with a verdict
-- **Every launch parameter**: port, context, KV precision and residency, concurrency, vision, expert table I/O, speculative window, expert cache, VRAM/RAM reserves, extra args, LAN
+- **Every launch parameter**: port, context, KV precision and residency, concurrency, vision, expert table I/O, speculative window, Drafter (auto / DFlash 2 / MTP / DMTP), expert cache, VRAM/RAM reserves, extra args, LAN
+- **0.9.0 options**: choose the Drafter or let the engine pick by model/GPU; set **Idle conversation offload (seconds)** and **Idle conversation cache (MiB)** to use 0.9.0's idle-conversation reclamation/parking and free VRAM and expert cache
 - **Control**: start / stop / restart, API key, live console
 - **Recommended settings**: one click to fill a measured configuration; parameters lock while the model runs
 - **Multi-GPU**: per-GPU selection with peer / split working modes, see below
@@ -83,7 +84,7 @@ Scans model folders for `.basalt` packs, imports them manually, sets the current
 - **Working mode**: `split` puts whole layers on each GPU — faster decoding, but slower cold prefill of brand-new very long prompts; `peer` lets the second GPU share experts — expert rows travel over PCIe, with little gain when the second GPU sits on a slow link (e.g. PCIe x4)
 - **Second-GPU VRAM reserve**: raise it when the second GPU also drives a display or other apps (peer mode only)
 - **Resident-RAM expert cap**: limits the page-locked expert cache; lower it when RAM is tight
-- **Recommended settings**: dual-GPU machines get a tuned multi-GPU preset
+- **Recommended settings**: dual-GPU machines get a tuned preset for 0.9.0 (split explicitly uses DFlash 2 and leaves RAM headroom on 32 GB hosts)
 - The footprint estimate lists per-GPU weight / expert / budget splits; Overview and Monitor show separate load and memory rows and curves for each card
 
 ### Chat
@@ -133,13 +134,13 @@ Typical engine repository layout:
 
 ```
 engines\
-└─ basalt-v0.7.3-windows-x64\
+└─ basalt-v0.9.0-windows-x64\
    ├─ bin\basalt.exe
    ├─ serve\
    └─ requirements.txt
 ```
 
-- Verified engine versions: 0.7.1 / 0.7.3
+- Verified engine versions: 0.7.1 / 0.7.3 / 0.8.0 / 0.9.0; in 0.9.0 split defaults to DFlash 2 and adds idle-conversation reclamation/parking options
 - The engine needs Python 3.12+ with `numpy / jinja2 / pyyaml / regex / tqdm / pillow / pypdf / psutil`; since engine 0.8.0 it verifies versions against its bundled `uv.lock`, and the launcher's one-click repair builds the engine's own `.venv` at those pinned versions
 - It also needs the CUDA 13 runtime and cuBLAS (`cublas64_13.dll`, `cublasLt64_13.dll`); without them it exits with `-1073741515`
 - The launcher exe bundles psutil: network throughput, CPU frequency, disk I/O rates and the engine-process memory estimate on the Monitor page use it; without it those items show a notice and neither starting nor inference is affected

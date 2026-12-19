@@ -52,6 +52,9 @@ DEFAULTS = {
     "checkpoint_pool_mib": 2048,
     "expert_cache": "",
     "spec": 8,
+    "drafter": "auto",
+    "conversation_idle_seconds": 0,
+    "conversation_cache_mib": 0,
     "extra_args": "",
     "last_model": "",
     "auth_user": "admin",
@@ -90,10 +93,23 @@ def _normalize_float_opacity(value) -> float:
 
 
 FLOAT_STYLES = ("square", "top")
+DRAFTERS = ("auto", "dflash2", "mtp", "dmtp")
 
 
 def _normalize_float_style(value) -> str:
     return value if value in FLOAT_STYLES else "square"
+
+
+def _normalize_drafter(value) -> str:
+    text = str(value or "auto").strip().lower()
+    return text if text in DRAFTERS else "auto"
+
+
+def _non_negative_int(value, default: int = 0) -> int:
+    try:
+        return max(0, int(value if value not in (None, "") else default))
+    except (TypeError, ValueError):
+        return default
 
 
 SETTINGS_FILE = DATA_DIR / "settings.json"
@@ -304,6 +320,9 @@ def load() -> dict:
         merged["peer_reserve_mib"] = 0
     merged["float_opacity"] = _normalize_float_opacity(merged.get("float_opacity"))
     merged["float_style"] = _normalize_float_style(merged.get("float_style"))
+    merged["drafter"] = _normalize_drafter(merged.get("drafter"))
+    merged["conversation_idle_seconds"] = _non_negative_int(merged.get("conversation_idle_seconds"))
+    merged["conversation_cache_mib"] = _non_negative_int(merged.get("conversation_cache_mib"))
     return merged
 
 
@@ -320,6 +339,9 @@ def save(settings: dict) -> dict:
         merged["peer_reserve_mib"] = 0
     merged["float_opacity"] = _normalize_float_opacity(merged.get("float_opacity"))
     merged["float_style"] = _normalize_float_style(merged.get("float_style"))
+    merged["drafter"] = _normalize_drafter(merged.get("drafter"))
+    merged["conversation_idle_seconds"] = _non_negative_int(merged.get("conversation_idle_seconds"))
+    merged["conversation_cache_mib"] = _non_negative_int(merged.get("conversation_cache_mib"))
     _write_json(SETTINGS_FILE, merged)
     return merged
 

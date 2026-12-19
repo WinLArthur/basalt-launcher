@@ -40,22 +40,21 @@ PRESETS = [
 
 LOW_RAM_NOTE = "内存偏紧：n-gram 表改为按需读盘（ple-io direct），速度会略低，但不会被加载时的内存不足打断"
 
-# 本机（2×RTX 5070 Ti 16 GB，主卡 PCIe 5.0 x16、副卡 PCIe 4.0 x4，31.4 GB 内存）实测：
-# split 的解码约快 12~17%，冷长提示词预填充比单卡慢；连续对话有前缀缓存时 split 更合适。
-# MTP 在 split 下用 spec 8 明显快于 4；peer 的 4096 MiB 预留会失败/变慢，最终不用它。
+# 本机（2×RTX 5070 Ti 16 GB，主卡 PCIe 5.0 x16、副卡 PCIe 4.0 x4，31.4 GB 内存）按 Basalt 0.9.0 调优：
+# split 下显式用 0.9.0 的 DFlash 2 草稿器；32 GB 主机把常驻专家预算限制在 2 GiB，给系统留余量。
 DUAL_SPLIT_OVERRIDES = {
     "vram_reserve_mib": 512,
     "ram_reserve_mib": 3072,
-    "resident_budget_gib": 4,
+    "resident_budget_gib": 2,
     "gpu_mode": "split",
     "peer_reserve_mib": 0,
     "spec": 8,
+    "drafter": "dflash2",
 }
 DUAL_NOTE = (
-    "双卡 split（本机实测调优）：两张 RTX 5070 Ti 按层拆分，解码比单卡 GPU0 约高 12~17%"
-    "（英文约 287、中文约 220、结构化约 558 tok/s），但每次全新的超长提示词预填充明显慢于单卡"
-    "（约 5.9k/7.7k 对比单卡 16.2k/18.8k tok/s）。连续对话命中前缀缓存时 split 更合适；"
-    "若经常一次读入很长的冷文档，改勾单卡 GPU0 会更快。"
+    "双卡 split（按 Basalt 0.9.0 调优）：两张 RTX 5070 Ti 按层拆分，草稿器选用 0.9.0 的 DFlash 2"
+    "（split 下默认 drafter，结构化输出尤其快）；常驻专家预算 2 GiB，给 32 GB 主机留出内存余量。"
+    "0.9.0 还改善了长对话和工具调用后的 checkpoint 恢复。若经常一次读入很长的冷文档，改勾单卡 GPU0 会更快。"
 )
 
 

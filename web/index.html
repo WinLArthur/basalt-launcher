@@ -382,6 +382,25 @@
                 <label class="field"><span>专家缓存（auto 或个数）</span><input id="run-cache" placeholder="auto"></label>
               </div>
               <div class="field-row">
+                <label class="field"><span>Drafter（草稿器）</span>
+                  <select id="run-drafter">
+                    <option value="auto">自动（引擎按模型 / 显卡选择）</option>
+                    <option value="dflash2">DFlash 2（推荐）</option>
+                    <option value="mtp">MTP</option>
+                    <option value="dmtp">DMTP（单卡 / peer，不支持 split）</option>
+                  </select>
+                  <span class="field-note">0.9.0 起 split 默认 DFlash 2；自动会跟随引擎默认</span>
+                </label>
+                <label class="field"><span>空闲对话移出显存（秒）</span>
+                  <input type="number" id="run-conv-idle" min="0" step="60" placeholder="0 = 不自动移出">
+                  <span class="field-note">0.9.0：空闲超过该秒数后把会话移出显存；没有缓存可接时释放 KV 与专家缓存</span>
+                </label>
+                <label class="field"><span>空闲对话缓存（MiB）</span>
+                  <input type="number" id="run-conv-cache" min="0" step="256" placeholder="0 = 关闭">
+                  <span class="field-note">0.9.0：为被移出的对话保留 RAM 缓存；与上一项配合，避免下次从头预填充</span>
+                </label>
+              </div>
+              <div class="field-row">
                 <label class="field"><span>显存预留（MiB）</span><input type="number" id="run-vram" min="256"></label>
                 <label class="field"><span>内存预留（MiB）</span><input type="number" id="run-ram" min="0"></label>
               </div>

@@ -1,6 +1,6 @@
 # Basalt 启动器
 
-[![version](https://img.shields.io/badge/version-0.3.2--dual.11-blue)](https://github.com/WinLArthur/basalt-launcher/releases)
+[![version](https://img.shields.io/badge/version-0.3.2--dual.12-blue)](https://github.com/WinLArthur/basalt-launcher/releases)
 [简体中文](README.md) · [English](README.en.md)
 
 > **多显卡 fork**：本仓库是 [WinLArthur/basalt-launcher](https://github.com/WinLArthur/basalt-launcher) 的独立发布分支，基于上游 [Hjialiang/basalt-launcher](https://github.com/Hjialiang/basalt-launcher) v0.3.2，增加了多显卡支持。版本号带 `dual` 后缀，构建与下载见本仓库的 [Releases](https://github.com/WinLArthur/basalt-launcher/releases)。
@@ -19,9 +19,9 @@
 
 ## 下载安装
 
-最新版本：**[v0.3.2-dual.11](https://github.com/WinLArthur/basalt-launcher/releases/tag/v0.3.2-dual.11)**
+最新版本：**[v0.3.2-dual.12](https://github.com/WinLArthur/basalt-launcher/releases/tag/v0.3.2-dual.12)**
 
-1. 下载 `BasaltLauncher-v0.3.2-dual.11-windows-x64.zip`
+1. 下载 `BasaltLauncher-v0.3.2-dual.12-windows-x64.zip`
 2. 解压到任意可写目录（不要放 `C:\Program Files`，除非用管理员运行）
 3. 双击 `BasaltLauncher\BasaltLauncher.exe`
 
@@ -72,7 +72,8 @@ BasaltLauncher\
 ### 运行
 
 - **占用预估**：显存 / 内存 / 硬盘三档，跟着参数实时重算，给出「能不能跑、怎么跑」的结论
-- **全部启动参数**：端口、上下文长度、KV 精度与 KV 驻留、并发、视觉、专家表读取、投机窗口、专家缓存、显存/内存预留、附加参数、局域网
+- **全部启动参数**：端口、上下文长度、KV 精度与 KV 驻留、并发、视觉、专家表读取、投机窗口、Drafter（自动 / DFlash 2 / MTP / DMTP）、专家缓存、显存/内存预留、附加参数、局域网
+- **0.9.0 新选项**：可选 Drafter 并按模型/显卡自动选择；可设「空闲对话移出显存（秒）」与「空闲对话缓存（MiB）」，用 0.9.0 的空闲会话回收/停放释放 VRAM 与专家缓存，同时保留可恢复的长会话
 - **控制**：启动 / 停止 / 重启、API Key、实时控制台
 - **推荐参数**：一键填入实测过的配置；模型运行时参数锁定，停止后可改
 - **多显卡**：显卡多选与 peer / split 工作模式，见下节
@@ -83,7 +84,7 @@ BasaltLauncher\
 - **工作模式**：`split` 把模型按层拆到两张卡——解码更快，但全新超长提示词的冷预填充更慢；`peer` 让第二张卡分担专家——专家行要走 PCIe，副卡链路慢（如 PCIe x4）时收益有限
 - **第二卡显存预留**：第二张卡也要跑显示或其它程序时调大（仅 peer 模式生效）
 - **常驻内存专家上限**：限制锁页内存里的专家缓存；内存紧张时调低
-- **推荐参数**：检测到双卡时给出按实测调优的多卡预设
+- **推荐参数**：检测到双卡时给出按 0.9.0 调优的多卡预设（split 显式使用 DFlash 2，32 GB 主机留出内存余量）
 - 占用预估逐卡列出权重 / 专家 / 预算分配；概览与监测页每卡独立的负载、显存行与曲线
 
 ### 对话测试
@@ -133,13 +134,13 @@ WebView2 内置窗口 → Edge 应用窗口 → 默认浏览器
 
 ```
 engines\
-└─ basalt-v0.7.3-windows-x64\
+└─ basalt-v0.9.0-windows-x64\
    ├─ bin\basalt.exe
    ├─ serve\
    └─ requirements.txt
 ```
 
-- 已验证引擎版本：0.7.1 / 0.7.3
+- 已验证引擎版本：0.7.1 / 0.7.3 / 0.8.0 / 0.9.0；0.9.0 的 split 默认 drafter 为 DFlash 2，并新增空闲对话回收/停放选项
 - 引擎需要 Python 3.12+，依赖：`numpy / jinja2 / pyyaml / regex / tqdm / pillow / pypdf / psutil`；引擎 0.8.0 起会按自带的 `uv.lock` 严格校验版本，启动器的一键修复会在引擎目录建 `.venv` 并安装锁定版本
 - 引擎还要 CUDA 13 运行库与 cuBLAS（`cublas64_13.dll`、`cublasLt64_13.dll`）；缺了会以 `-1073741515` 退出
 - 启动器 exe 自带 psutil：监测页的网卡吞吐、CPU 频率、磁盘读写速率与引擎进程内存估算依赖它；缺失时这些项显示「需要 psutil」，不影响启动与推理

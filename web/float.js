@@ -59,7 +59,9 @@
     const active = phase === "loaded" || phase === "external";
     const last = ((engine.live || {}).last) || {};
     const decode = active ? decodeSpeed(engine) : 0;
-    const prefill = active ? Math.max(0, Number(last.prompt_tps) || 0) : 0;
+    // Basalt 0.9 adds read_tps: the net prompt read without conversation restore.
+    // Fall back to the old prompt_tps for 0.8 and older engines, or fully cached prompts.
+    const prefill = active ? Math.max(0, Number(last.read_tps) || Number(last.prompt_tps) || 0) : 0;
     const drafts = Number(last.drafts) || 0;
     const spec = (active && drafts > 0)
       ? Math.max(0, Math.min(100, (Number(last.drafts_ok) || 0) / drafts * 100))

@@ -747,5 +747,16 @@
   "内置窗口的关闭按钮会先询问：最小化到悬浮窗，或彻底退出。最小化后主窗口从任务栏移到右下角托盘，并显示置顶悬浮窗；单击托盘图标可展开。悬浮窗只显示引擎状态，并轮换显示解码速度、预填充速度和投机解码；右键可展开主界面、调整透明度或退出。Edge / 浏览器模式不支持悬浮窗。": "The built-in window's close button first asks whether to minimize to the floating window or quit completely. Minimizing moves the launcher from the taskbar to the system-tray area at the bottom-right and shows an always-on-top floating window; click the tray icon to reopen. The floating window shows engine status and rotates through decode speed, prefill speed and speculative decoding; right-click it to reopen the main window, adjust opacity, or quit. Edge and browser modes do not support the floating window.",
   "悬浮窗形态": "Floating window style",
   "方形 · 右下角": "Square · bottom-right",
-  "顶部横条 · 居中": "Top bar · centered"
+  "顶部横条 · 居中": "Top bar · centered",
+  "Drafter（草稿器）": "Drafter",
+  "自动（引擎按模型 / 显卡选择）": "Auto (engine chooses by model / GPU)",
+  "DFlash 2（推荐）": "DFlash 2 (recommended)",
+  "DMTP（单卡 / peer，不支持 split）": "DMTP (single GPU / peer; not split)",
+  "0.9.0 起 split 默认 DFlash 2；自动会跟随引擎默认": "Since 0.9.0, split defaults to DFlash 2; Auto follows the engine default",
+  "空闲对话移出显存（秒）": "Idle conversation offload (seconds)",
+  "0 = 不自动移出": "0 = never offload",
+  "0.9.0：空闲超过该秒数后把会话移出显存；没有缓存可接时释放 KV 与专家缓存": "0.9.0: move a conversation out of VRAM after this many idle seconds; drop it if no cache takes it and free KV + expert cache",
+  "空闲对话缓存（MiB）": "Idle conversation cache (MiB)",
+  "0 = 关闭": "0 = off",
+  "0.9.0：为被移出的对话保留 RAM 缓存；与上一项配合，避免下次从头预填充": "0.9.0: RAM budget for parked conversations; pair with the previous option to avoid re-prefilling next time"
 }

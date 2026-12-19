@@ -676,7 +676,8 @@
   /* ---------------- 运行页：引擎在跑时锁参数 ---------------- */
   const RUN_FIELDS = [
     "#run-model", "#run-port", "#run-ctx", "#run-kv", "#run-running", "#run-vision",
-    "#run-ple", "#run-spec", "#run-cache", "#run-vram", "#run-ram", "#run-extra", "#run-lan",
+    "#run-ple", "#run-spec", "#run-drafter", "#run-conv-idle", "#run-conv-cache",
+    "#run-cache", "#run-vram", "#run-ram", "#run-extra", "#run-lan",
     "#run-kvres", "#run-gpu-mode", "#run-peer-reserve", "#run-resident",
   ];
   const BUSY_PHASES = ["starting", "ready", "loaded", "stopping", "external"];
@@ -805,6 +806,9 @@
     $("#run-vision").value = s.vision || "dynamic";
     $("#run-ple").value = s.ple_io || "direct";
     $("#run-spec").value = s.spec ?? 8;
+    $("#run-drafter").value = s.drafter || "auto";
+    $("#run-conv-idle").value = s.conversation_idle_seconds ?? 0;
+    $("#run-conv-cache").value = s.conversation_cache_mib ?? 0;
     $("#run-vram").value = s.vram_reserve_mib ?? 700;
     $("#run-ram").value = s.ram_reserve_mib ?? 2048;
     $("#run-cache").value = s.expert_cache || "auto";
@@ -835,6 +839,9 @@
       ram_reserve_mib: Number($("#run-ram").value) || 2048,
       expert_cache: ($("#run-cache").value || "").trim() || "auto",
       spec: Number($("#run-spec").value) || 0,
+      drafter: $("#run-drafter").value || "auto",
+      conversation_idle_seconds: Math.max(0, Number($("#run-conv-idle").value) || 0),
+      conversation_cache_mib: Math.max(0, Number($("#run-conv-cache").value) || 0),
       extra_args: $("#run-extra").value || "",
       lan: $("#run-lan").checked,
       gpu: gpuIds.join(",") || "0",
@@ -2730,7 +2737,8 @@
     // 分层规划
     // 启动参数：改动即自动保存，并顺带刷新占用预估
     ["#run-port", "#run-ctx", "#run-kv", "#run-running", "#run-vision", "#run-ple",
-     "#run-spec", "#run-vram", "#run-ram", "#run-cache", "#run-extra",
+     "#run-spec", "#run-drafter", "#run-conv-idle", "#run-conv-cache",
+     "#run-vram", "#run-ram", "#run-cache", "#run-extra",
      "#run-peer-reserve", "#run-resident"]
       .forEach((sel) => {
         on(sel, "input", schedulePlan);
@@ -2836,6 +2844,9 @@
       $("#run-vram").value = rec.vram_reserve_mib;
       $("#run-ram").value = rec.ram_reserve_mib;
       $("#run-spec").value = rec.spec;
+      $("#run-drafter").value = rec.drafter || "auto";
+      $("#run-conv-idle").value = rec.conversation_idle_seconds ?? 0;
+      $("#run-conv-cache").value = rec.conversation_cache_mib ?? 0;
       $("#run-cache").value = rec.expert_cache || "auto";
       if (rec.gpu) setGpuPicker(rec.gpu);
       $("#run-gpu-mode").value = rec.gpu_mode || "";

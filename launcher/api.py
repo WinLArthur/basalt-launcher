@@ -934,6 +934,8 @@ class Handler(BaseHTTPRequestHandler):
                 "timings": {
                     "ttft_ms": prompt_ms,                 # 首字延迟 ≈ 预填充耗时
                     "prompt_tps": round(prompt_tps, 1),
+                    "read_tps": round(float(raw.get("read_per_second") or 0), 1),
+                    "read_ms": raw.get("read_ms") or 0,
                     "decode_tps": round(decode_tps, 1),
                     "prompt_tokens": prompt_n,
                     "decode_tokens": pred_n,

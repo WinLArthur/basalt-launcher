@@ -153,6 +153,23 @@ class EngineManager:
                 engine["peer-reserve-mib"] = peer_reserve
         if "spec" in settings and settings["spec"] not in (None, ""):
             engine["spec"] = int(settings["spec"])
+        # Basalt 0.9.0: DFlash 2 / MTP / DMTP drafter, idle-conversation parking.
+        # Leave defaults out of the config so older engines keep working unchanged.
+        drafter = str(settings.get("drafter") or "auto").strip().lower()
+        if drafter in ("dflash2", "mtp", "dmtp"):
+            engine["drafter"] = drafter
+        try:
+            idle_seconds = max(0, int(settings.get("conversation_idle_seconds") or 0))
+        except (TypeError, ValueError):
+            idle_seconds = 0
+        if idle_seconds > 0:
+            engine["conversation-idle-seconds"] = idle_seconds
+        try:
+            conversation_cache = max(0, int(settings.get("conversation_cache_mib") or 0))
+        except (TypeError, ValueError):
+            conversation_cache = 0
+        if conversation_cache > 0:
+            engine["conversation-cache-mib"] = conversation_cache
         cache = settings.get("expert_cache")
         if cache not in (None, "", "auto"):
             try:
@@ -385,6 +402,8 @@ class EngineManager:
                     "decode_tps": timings.get("predicted_per_second", 0),
                     "prompt_tps": timings.get("prompt_per_second", 0),
                     "ttft_ms": (timings.get("prompt_ms") or 0),
+                    "read_tps": timings.get("read_per_second") or 0,
+                    "read_ms": timings.get("read_ms") or 0,
                     "drafts": timings.get("draft_n", 0),
                     "drafts_ok": timings.get("draft_n_accepted", 0),
                     "at": timings.get("at", 0),
