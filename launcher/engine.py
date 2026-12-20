@@ -151,7 +151,8 @@ class EngineManager:
                 peer_reserve = 0
             if peer_reserve > 0:
                 engine["peer-reserve-mib"] = peer_reserve
-        if "spec" in settings and settings["spec"] not in (None, ""):
+        if (not settings.get("spec_auto", True)
+                and "spec" in settings and settings["spec"] not in (None, "")):
             engine["spec"] = int(settings["spec"])
         # Basalt 0.9.0: DFlash 2 / MTP / DMTP drafter, idle-conversation parking.
         # Leave defaults out of the config so older engines keep working unchanged.

@@ -676,7 +676,7 @@
   /* ---------------- 运行页：引擎在跑时锁参数 ---------------- */
   const RUN_FIELDS = [
     "#run-model", "#run-port", "#run-ctx", "#run-kv", "#run-running", "#run-vision",
-    "#run-ple", "#run-spec", "#run-drafter", "#run-conv-idle", "#run-conv-cache",
+    "#run-ple", "#run-spec", "#run-spec-auto", "#run-drafter", "#run-conv-idle", "#run-conv-cache",
     "#run-cache", "#run-vram", "#run-ram", "#run-extra", "#run-lan",
     "#run-kvres", "#run-gpu-mode", "#run-peer-reserve", "#run-resident",
   ];
@@ -773,6 +773,14 @@
     const hint = $("#run-lock-note");
     if (hint) hint.hidden = !locked;
     syncGpuMode();
+    syncSpecAuto();
+  }
+
+  function syncSpecAuto() {
+    const auto = $("#run-spec-auto");
+    const input = $("#run-spec");
+    if (!auto || !input) return;
+    input.disabled = engineBusy() || auto.checked;
   }
 
   function fillRunModelOptions() {
@@ -806,6 +814,7 @@
     $("#run-vision").value = s.vision || "dynamic";
     $("#run-ple").value = s.ple_io || "direct";
     $("#run-spec").value = s.spec ?? 8;
+    $("#run-spec-auto").checked = s.spec_auto !== false;
     $("#run-drafter").value = s.drafter || "auto";
     $("#run-conv-idle").value = s.conversation_idle_seconds ?? 0;
     $("#run-conv-cache").value = s.conversation_cache_mib ?? 0;
@@ -839,6 +848,7 @@
       ram_reserve_mib: Number($("#run-ram").value) || 2048,
       expert_cache: ($("#run-cache").value || "").trim() || "auto",
       spec: Number($("#run-spec").value) || 0,
+      spec_auto: $("#run-spec-auto").checked,
       drafter: $("#run-drafter").value || "auto",
       conversation_idle_seconds: Math.max(0, Number($("#run-conv-idle").value) || 0),
       conversation_cache_mib: Math.max(0, Number($("#run-conv-cache").value) || 0),
@@ -1182,9 +1192,12 @@
     const p = store.plan;
     if (!p) return;
     const m = p.model;
-    $("#plan-summary").textContent =
-      `${m.name} · ${m.size_gib} GiB（常驻权重 ${m.fixed_gib} GiB · 专家 ${m.experts_gib} GiB = `
-      + `${m.expert_count} 个 × ${m.per_expert_mib} MiB · 文件侧 n-gram 表 ${m.ple_gib} GiB）`;
+    $("#plan-summary").textContent = m.dense
+      ? `${m.name} · ${m.size_gib} GiB（dense 模型 · 权重估算 ${m.fixed_gib} GiB · 无专家池）`
+      : `${m.name} · ${m.size_gib} GiB（常驻权重 ${m.fixed_gib} GiB · 专家 ${m.experts_gib} GiB = `
+        + `${m.expert_count} 个 × ${m.per_expert_mib} MiB · 文件侧 n-gram 表 ${m.ple_gib} GiB）`;
+    const diskTier = $("#tier-disk");
+    if (diskTier) diskTier.hidden = !!m.dense;
 
     const cards = p.cards || [];
     const gpuName = ((store.hw || {}).gpus || [])[0];
@@ -2744,6 +2757,7 @@
         on(sel, "input", schedulePlan);
         on(sel, "change", schedulePlan);
       });
+    on("#run-spec-auto", "change", () => { syncSpecAuto(); schedulePlan(); });
     on("#run-gpu-mode", "change", () => { syncGpuMode(); schedulePlan(); });
     on("#run-gpus", "change", (ev) => {
       if (ev.target && ev.target.matches('input[type="checkbox"]') && !selectedGpuIds().length) {
@@ -2844,6 +2858,8 @@
       $("#run-vram").value = rec.vram_reserve_mib;
       $("#run-ram").value = rec.ram_reserve_mib;
       $("#run-spec").value = rec.spec;
+      $("#run-spec-auto").checked = rec.spec_auto !== false;
+      syncSpecAuto();
       $("#run-drafter").value = rec.drafter || "auto";
       $("#run-conv-idle").value = rec.conversation_idle_seconds ?? 0;
       $("#run-conv-cache").value = rec.conversation_cache_mib ?? 0;

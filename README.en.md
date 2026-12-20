@@ -1,6 +1,6 @@
 # Basalt Launcher
 
-[![version](https://img.shields.io/badge/version-0.3.2--dual.12-blue)](https://github.com/WinLArthur/basalt-launcher/releases)
+[![version](https://img.shields.io/badge/version-0.3.2--dual.13-blue)](https://github.com/WinLArthur/basalt-launcher/releases)
 [English](README.en.md) · [简体中文](README.md)
 
 > **Multi-GPU fork**: this repository is the independently released fork [WinLArthur/basalt-launcher](https://github.com/WinLArthur/basalt-launcher) based on upstream [Hjialiang/basalt-launcher](https://github.com/Hjialiang/basalt-launcher) v0.3.2, with multi-GPU support added. Its version carries a `dual` suffix; builds and downloads are on this repository's [Releases](https://github.com/WinLArthur/basalt-launcher/releases).
@@ -19,9 +19,9 @@ Since 0.3.0 the UI runs in a **WebView2 window**: no extra Edge instance, no bro
 
 ## Install
 
-Latest: **[v0.3.2-dual.12](https://github.com/WinLArthur/basalt-launcher/releases/tag/v0.3.2-dual.12)**
+Latest: **[v0.3.2-dual.13](https://github.com/WinLArthur/basalt-launcher/releases/tag/v0.3.2-dual.13)**
 
-1. Download `BasaltLauncher-v0.3.2-dual.12-windows-x64.zip`
+1. Download `BasaltLauncher-v0.3.2-dual.13-windows-x64.zip`
 2. Extract to a writable folder (avoid `C:\Program Files` unless running as admin)
 3. Run `BasaltLauncher\BasaltLauncher.exe`
 
@@ -74,17 +74,18 @@ Scans model folders for `.basalt` packs, imports them manually, sets the current
 - **Footprint estimate**: VRAM / RAM / disk, recomputed live as parameters change, with a verdict
 - **Every launch parameter**: port, context, KV precision and residency, concurrency, vision, expert table I/O, speculative window, Drafter (auto / DFlash 2 / MTP / DMTP), expert cache, VRAM/RAM reserves, extra args, LAN
 - **0.9.0 options**: choose the Drafter or let the engine pick by model/GPU; set **Idle conversation offload (seconds)** and **Idle conversation cache (MiB)** to use 0.9.0's idle-conversation reclamation/parking and free VRAM and expert cache
+- **0.10.0 support**: the speculative window can follow the model default (Qwen4=8, Muse Glimmer 1.5=16) while preserving custom values from older settings. The footprint estimate handles the dense **Muse Glimmer 1.5 30B** (DFlash 2, nvfp4 KV, up to 1,048,576 context, split over up to 8 cards); multi-GPU options are no longer worded as two cards only.
 - **Control**: start / stop / restart, API key, live console
 - **Recommended settings**: one click to fill a measured configuration; parameters lock while the model runs
 - **Multi-GPU**: per-GPU selection with peer / split working modes, see below
 
 ### Multi-GPU
 
-- **GPU multi-select**: tick any number of NVIDIA GPUs on the Run page; the second GPU must also be Blackwell (RTX 50 series) and the lowest index is the main GPU
-- **Working mode**: `split` puts whole layers on each GPU — faster decoding, but slower cold prefill of brand-new very long prompts; `peer` lets the second GPU share experts — expert rows travel over PCIe, with little gain when the second GPU sits on a slow link (e.g. PCIe x4)
+- **GPU multi-select**: tick any number of NVIDIA GPUs on the Run page; the lowest index is the main GPU. Qwen4 currently supports 2 cards; 0.10.0's Muse Glimmer 1.5 supports up to 8 in split. The second GPU must also be Blackwell (RTX 50 series)
+- **Working mode**: `split` puts whole layers on each selected GPU — faster decoding, but slower cold prefill of brand-new very long prompts; `peer` lets cards beyond the main one share experts — expert rows travel over PCIe, with little gain when the peer sits on a slow link (e.g. PCIe x4)
 - **Second-GPU VRAM reserve**: raise it when the second GPU also drives a display or other apps (peer mode only)
 - **Resident-RAM expert cap**: limits the page-locked expert cache; lower it when RAM is tight
-- **Recommended settings**: dual-GPU machines get a tuned preset for 0.9.0 (split explicitly uses DFlash 2 and leaves RAM headroom on 32 GB hosts)
+- **Recommended settings**: dual-GPU machines get a preset rechecked for 0.10.0 (split explicitly uses DFlash 2, follows the model's default speculative window, and leaves RAM headroom on 32 GB hosts)
 - The footprint estimate lists per-GPU weight / expert / budget splits; Overview and Monitor show separate load and memory rows and curves for each card
 
 ### Chat
@@ -134,13 +135,13 @@ Typical engine repository layout:
 
 ```
 engines\
-└─ basalt-v0.9.0-windows-x64\
+└─ basalt-v0.10.0-windows-x64\
    ├─ bin\basalt.exe
    ├─ serve\
    └─ requirements.txt
 ```
 
-- Verified engine versions: 0.7.1 / 0.7.3 / 0.8.0 / 0.9.0; in 0.9.0 split defaults to DFlash 2 and adds idle-conversation reclamation/parking options
+- Verified engine versions: 0.7.1 / 0.7.3 / 0.8.0 / 0.9.0 / 0.10.0. 0.10.0 adds the dense Muse Glimmer 1.5 30B (up to 1,048,576 context, DFlash 2 with default `spec=16`, split over up to 8 cards) and fixes Qwen4's mapped-file cache refill after lending expert slots for an image
 - The engine needs Python 3.12+ with `numpy / jinja2 / pyyaml / regex / tqdm / pillow / pypdf / psutil`; since engine 0.8.0 it verifies versions against its bundled `uv.lock`, and the launcher's one-click repair builds the engine's own `.venv` at those pinned versions
 - It also needs the CUDA 13 runtime and cuBLAS (`cublas64_13.dll`, `cublasLt64_13.dll`); without them it exits with `-1073741515`
 - The launcher exe bundles psutil: network throughput, CPU frequency, disk I/O rates and the engine-process memory estimate on the Monitor page use it; without it those items show a notice and neither starting nor inference is affected

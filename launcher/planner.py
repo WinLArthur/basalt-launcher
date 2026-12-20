@@ -187,9 +187,11 @@ def plan(settings: dict, model_path: str, overrides: dict | None = None) -> dict
         resident_budget_gib = 0
 
     arch = info["arch"]
-    n_experts = max(int(arch.get("experts") or 0), 1)
-    per_expert_gib = info["experts_gib"] / n_experts
-    fixed_gib = info["fixed_gib"]
+    raw_experts = int(arch.get("experts") or 0)
+    dense = bool(info.get("dense")) or raw_experts <= 0 or not info.get("experts_gib")
+    n_experts = max(raw_experts, 1)
+    per_expert_gib = (info["experts_gib"] / n_experts) if not dense else 0.0
+    fixed_gib = float(info["fixed_gib"])
     kv_resident = int(pick("kv_resident", settings.get("kv_resident") or 0))
     kv_total = packinfo.kv_gib(arch, ctx, kv_type)
     resident_cells = min(max(kv_resident, 0), ctx) if kv_resident else 0
@@ -246,6 +248,128 @@ def plan(settings: dict, model_path: str, overrides: dict | None = None) -> dict
     ram_budget = max(ram_avail - ram_reserve / 1024 - 1.0 - kv_ram, 0)     # 1 GiB 给锁页拷贝/文件缓存
     if resident_budget_gib > 0:
         ram_budget = min(ram_budget, float(resident_budget_gib))
+
+    if dense:
+        # Basalt 0.10 adds dense models (Muse Glimmer 1.5): there is no expert
+        # cache or RAM/file expert tier.  Model the whole pack as loaded weights
+        # and give the user a normal estimate instead of dividing by zero.
+        kv_vram = kv_total
+        kv_ram = 0.0
+        ram_budget = max(ram_avail - ram_reserve / 1024 - 1.0, 0)
+        gpu_used = fixed_gib + kv_vram
+        other_budget = (vram_other_mib + graph_mib) / 1024
+        if n_gpu > 1:
+            other_budget += ((n_gpu * vram_reserve) if gpu_mode == "split"
+                              else vram_reserve + (n_gpu - 1) * peer_reserve) / 1024
+        cards: list[dict] = []
+        for i, g in enumerate(sel_gpus):
+            idx = int(g.get("index", i))
+            name = str(g.get("name") or "GPU")
+            split = n_gpu > 1 and gpu_mode == "split"
+            cards.append({
+                "index": idx,
+                "name": name,
+                "role": "split" if split else "main",
+                "role_label": "split" if split else "主卡",
+                "total_gib": round(gpu_totals_gib[i], 1),
+                "used_gib": None if n_gpu > 1 else round(gpu_used, 2),
+                "experts": 0,
+            })
+        level = "ok"
+        tips: list[str] = []
+        if n_gpu > 1 and gpu_mode != "split":
+            level = "warn"
+            title = "dense 模型请使用 split 多卡"
+            message = "Muse Glimmer 1.5 是 dense 模型，不支持 peer；请把多卡模式改为 split。"
+        elif gpu_used > vram_free_budget + 0.05:
+            level = "fail"
+            title = "显存装不下模型权重和 KV"
+            message = (f"估算需要 {gpu_used:.1f} GiB（权重 {fixed_gib:.1f} + KV {kv_vram:.1f}），"
+                       f"可用 {vram_free_budget:.1f} GiB")
+            tips.append("降低上下文，或改用更省显存的 KV（Muse Glimmer 1.5 支持 fp16 / fp8 / int8 / nvfp4）")
+            tips.append("关掉占用显存的程序")
+        else:
+            title = "模型权重和 KV 可以放进显存"
+            message = (f"估算权重 {fixed_gib:.1f} GiB、KV {kv_vram:.1f} GiB；"
+                       f"可用预算 {vram_free_budget:.1f} GiB。dense 模型没有专家池，权重常驻显存。")
+            if n_gpu > 1:
+                tips.append("dense 模型按层拆分（split）；Muse Glimmer 1.5 最多支持 8 张卡")
+        if level != "fail" and n_gpu == 1:
+            tips.append("dense 模型没有专家池；增加显卡时请选用 split，把层分到多张卡")
+        ram_other = max((ram["total"] - ram["available"]) / GiB - engine_ram_gib, 0)
+        return {
+            "ok": True,
+            "dense": True,
+            "cards": cards,
+            "model": {
+                "path": info["path"],
+                "name": info["name"],
+                "size_gib": info["size_gib"],
+                "fixed_gib": round(fixed_gib, 2),
+                "experts_gib": 0.0,
+                "expert_count": 0,
+                "per_expert_mib": 0.0,
+                "layers": arch.get("layers"),
+                "attention_layers": arch.get("attention_layers"),
+                "ple_gib": 0.0,
+                "expert_format": info["meta"].get("expert_format", ""),
+                "dense": True,
+            },
+            "knobs": {
+                "ctx": ctx,
+                "kv": kv_type,
+                "max_running": max_running,
+                "vram_reserve_mib": vram_reserve,
+                "ram_reserve_mib": ram_reserve,
+                "expert_cache": str(expert_cache_raw),
+                "kv_resident": kv_resident,
+                "gpu": gpu_spec,
+                "gpu_mode": gpu_mode,
+                "peer_reserve_mib": peer_reserve,
+                "resident_budget_gib": resident_budget_gib,
+            },
+            "hw": {
+                "vram_total_mib": vram_total_mib,
+                "vram_other_mib": vram_other_mib,
+                "gpu_count": n_gpu,
+                "gpu_mode": gpu_mode,
+                "ram_total_gib": round(ram["total"] / GiB, 1),
+                "ram_available_gib": round(ram_avail, 1),
+                "engine_running": running,
+                "engine_model_match": same_model,
+            },
+            "tiers": [
+                {
+                    "key": "gpu",
+                    "label": "显卡" if n_gpu <= 1 else f"显卡 × {n_gpu}",
+                    "total_gib": round(vram_total, 1),
+                    "used_gib": round(gpu_used, 2),
+                    "parts": [
+                        {"label": "dense 模型权重（含 drafter）", "gib": round(fixed_gib, 2)},
+                        {"label": f"KV（{kv_type} · {ctx:,} ctx）", "gib": round(kv_vram, 3)},
+                        {"label": "其它程序 / 计算图 / 多卡预留", "gib": round(other_budget, 2)},
+                    ],
+                },
+                {
+                    "key": "ram",
+                    "label": "内存",
+                    "total_gib": round(ram["total"] / GiB, 1),
+                    "used_gib": round(ram_reserve / 1024, 2),
+                    "parts": [
+                        {"label": "系统预留", "gib": round(ram_reserve / 1024, 2)},
+                        {"label": "其它程序 / 锁页缓冲", "gib": round(ram_other + 1.0, 2)},
+                    ],
+                },
+                {
+                    "key": "disk",
+                    "label": "模型文件",
+                    "total_gib": info["size_gib"],
+                    "used_gib": 0.0,
+                    "parts": [],
+                },
+            ],
+            "verdict": {"level": level, "title": title, "message": message, "tips": tips[:3]},
+        }
 
     room_for_experts = vram_free_budget - fixed_gib - kv_vram
     if room_for_experts <= 0:

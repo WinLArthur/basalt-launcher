@@ -22,6 +22,7 @@ PRESETS = [
             "vram_reserve_mib": 512,
             "ram_reserve_mib": 1024,
             "spec": 8,
+            "spec_auto": True,
             "expert_cache": "auto",
             "vision": "dynamic",
         },
@@ -40,8 +41,9 @@ PRESETS = [
 
 LOW_RAM_NOTE = "内存偏紧：n-gram 表改为按需读盘（ple-io direct），速度会略低，但不会被加载时的内存不足打断"
 
-# 本机（2×RTX 5070 Ti 16 GB，主卡 PCIe 5.0 x16、副卡 PCIe 4.0 x4，31.4 GB 内存）按 Basalt 0.9.0 调优：
-# split 下显式用 0.9.0 的 DFlash 2 草稿器；32 GB 主机把常驻专家预算限制在 2 GiB，给系统留余量。
+# 本机（2×RTX 5070 Ti 16 GB，主卡 PCIe 5.0 x16、副卡 PCIe 4.0 x4，31.4 GB 内存）按 Basalt 0.10.0 复核：
+# split 下显式用 DFlash 2；投机窗口跟随模型默认（Qwen4 为 8，Muse Glimmer 为 16）。
+# 32 GB 主机把常驻专家预算限制在 2 GiB，给系统留余量。
 DUAL_SPLIT_OVERRIDES = {
     "vram_reserve_mib": 512,
     "ram_reserve_mib": 3072,
@@ -52,9 +54,9 @@ DUAL_SPLIT_OVERRIDES = {
     "drafter": "dflash2",
 }
 DUAL_NOTE = (
-    "双卡 split（按 Basalt 0.9.0 调优）：两张 RTX 5070 Ti 按层拆分，草稿器选用 0.9.0 的 DFlash 2"
-    "（split 下默认 drafter，结构化输出尤其快）；常驻专家预算 2 GiB，给 32 GB 主机留出内存余量。"
-    "0.9.0 还改善了长对话和工具调用后的 checkpoint 恢复。若经常一次读入很长的冷文档，改勾单卡 GPU0 会更快。"
+    "双卡 split（按 Basalt 0.10.0 复核）：两张 RTX 5070 Ti 按层拆分，草稿器用 DFlash 2，"
+    "投机窗口跟随模型默认（Qwen4 为 8）；常驻专家预算 2 GiB。0.10.0 修复了 Qwen4 图片借用专家槽位后的"
+    "映射文件缓存回填，也改善了长提示与图片的显存预留。若经常一次读入很长的冷文档，改勾单卡 GPU0 会更快。"
 )
 
 

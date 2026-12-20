@@ -378,7 +378,10 @@
                     <option value="ram">ram（锁进内存）</option>
                   </select>
                 </label>
-                <label class="field"><span>投机窗口</span><input type="number" id="run-spec" min="0" max="16"></label>
+                <div class="field"><span>投机窗口</span>
+                  <input type="number" id="run-spec" min="0" max="16">
+                  <span class="field-note"><input type="checkbox" id="run-spec-auto" style="width:auto;vertical-align:middle"> 自动跟随模型默认（Qwen4=8，Muse=16）</span>
+                </div>
                 <label class="field"><span>专家缓存（auto 或个数）</span><input id="run-cache" placeholder="auto"></label>
               </div>
               <div class="field-row">
@@ -408,15 +411,15 @@
                 <div class="field" style="flex:1 1 100%">
                   <span>显卡（可多选，勾选顺序不影响主卡：编号小的是主卡）</span>
                   <div class="gpu-pick" id="run-gpus"></div>
-                  <span class="field-note" id="run-gpu-note">勾选两张卡即可启用双卡；第二张卡需与主卡同为 Blackwell（RTX 50 系）</span>
+                  <span class="field-note" id="run-gpu-note">可勾选多张：0.10.0 的 Muse Glimmer 1.5 split 最多 8 张；Qwen4 当前支持 2 张。第二张卡需与主卡同为 Blackwell（RTX 50 系）</span>
                 </div>
               </div>
               <div class="field-row">
                 <label class="field"><span>多卡模式</span>
                   <select id="run-gpu-mode">
                     <option value="">单卡（不使用多卡模式）</option>
-                    <option value="peer">peer（第二张卡分担专家）</option>
-                    <option value="split">split（按层拆分到两张卡）</option>
+                    <option value="peer">peer（主卡之外的显卡分担专家）</option>
+                    <option value="split">split（按层拆分到所选显卡）</option>
                   </select>
                 </label>
                 <label class="field"><span>第二卡显存预留（MiB）</span>

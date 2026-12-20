@@ -76,6 +76,8 @@ def load(path: str | Path) -> dict:
     sections = {s["name"]: s for s in head["sections"]}
     meta = _read_meta(p, sections["meta"]) if "meta" in sections else {}
     kv = meta.get("gguf_kv") or {}
+    arch_name = str(kv.get("general.architecture") or "")
+    is_muse = arch_name.lower() == "museglimmer"
 
     def gib(name: str) -> float:
         sec = sections.get(name)
@@ -86,19 +88,32 @@ def load(path: str | Path) -> dict:
     experts = gib("experts")
     gguf = gib("gguf")
     total = head["total"] / GiB
+    if is_muse:
+        # Muse Glimmer 1.5 is dense: all text, vision and drafter tensors live in
+        # `gguf`. That section is not an on-demand n-gram table here.
+        fixed = max(total - tiny, 0.0)
+        gguf = 0.0
 
     arch = {
-        "layers": kv.get("qwen4exp.block_count") or kv.get("general.block_count") or 0,
+        "layers": (kv.get("qwen4exp.block_count") or kv.get("museglimmer.block_count")
+                   or kv.get("general.block_count") or 0),
         "experts": kv.get("qwen4exp.expert_count") or 0,
         "experts_used": kv.get("qwen4exp.expert_used_count") or 0,
         "embedding": kv.get("qwen4exp.embedding_length") or 0,
         "expert_ff": kv.get("qwen4exp.expert_feed_forward_length") or 0,
-        "kv_heads": kv.get("qwen4exp.attention.head_count_kv") or 0,
-        "value_len": kv.get("qwen4exp.attention.value_length") or 0,
+        "kv_heads": kv.get("qwen4exp.attention.head_count_kv")
+        or kv.get("museglimmer.attention.head_count_kv") or 0,
+        "value_len": kv.get("qwen4exp.attention.value_length")
+        or kv.get("museglimmer.attention.value_length") or 0,
         "recurrent": kv.get("qwen4exp.attention.recurrent_layers") or [],
-        "arch": kv.get("general.architecture") or "",
+        "sliding_window": kv.get("museglimmer.attention.sliding_window") or 0,
+        "sliding_pattern": kv.get("museglimmer.attention.sliding_window_pattern") or [],
+        "arch": arch_name,
     }
-    arch["attention_layers"] = sum(1 for v in arch["recurrent"] if v is False) or arch["layers"]
+    if is_muse and isinstance(arch["sliding_pattern"], list) and arch["sliding_pattern"]:
+        arch["attention_layers"] = sum(1 for v in arch["sliding_pattern"] if not v)
+    else:
+        arch["attention_layers"] = sum(1 for v in arch["recurrent"] if v is False) or arch["layers"]
 
     data = {
         "ok": True,
@@ -110,6 +125,7 @@ def load(path: str | Path) -> dict:
         "experts_gib": round(experts, 3),
         "file_gib": round(gguf, 3),
         "per_expert_mib": round(experts * 1024 / arch["experts"], 2) if arch["experts"] else 0,
+        "dense": bool(is_muse and not experts),
         "arch": arch,
         "sections": [{"name": s["name"], "gib": round(s["size"] / GiB, 3)} for s in head["sections"]],
         "meta": {
@@ -130,6 +146,22 @@ def kv_gib(arch: dict, ctx: int, kv_type: str = "int8") -> float:
     vlen = arch.get("value_len") or 0
     if not (layers and kv_heads and vlen):
         return 0.0
+    if arch.get("arch") == "museglimmer":
+        # Muse Glimmer 1.5: the 13 global layers grow with ctx; the other layers
+        # keep fixed 4096-cell-class rings (2048 window + 2048 chunk, rounded to
+        # 96). nvfp4 quantizes only the global layers; the rings stay fp16.
+        # Byte rates below are the measured values in docs/models/museglimmer.md.
+        pattern = arch.get("sliding_pattern") or []
+        window = int(arch.get("sliding_window") or 0)
+        if isinstance(pattern, list) and len(pattern) == int(arch.get("layers") or 0) and window > 0:
+            sliding = sum(1 for v in pattern if v)
+            globals_ = len(pattern) - sliding
+            ring_cells = ((window + 2048 + 95) // 96) * 96
+            per_value = {"fp16": 2.0, "int8": 1.0625, "fp8": 1.0, "nvfp4": 0.5625}.get(kv_type, 1.0625)
+            ring_value = 2.0 if kv_type == "nvfp4" else per_value
+            flow = int(ctx or 0) * globals_ * kv_heads * vlen * 2 * per_value
+            rings = sliding * kv_heads * vlen * 2 * ring_value * ring_cells
+            return (flow + rings) / GiB
     per_value = {"fp16": 2.0, "int8": 1.0625, "nvfp4": 0.5625, "q4_0": 0.5625,
                  "k8v4": 0.7969, "k8v5": 0.7070, "fp8": 0.6}.get(kv_type, 1.0625)
     tokens = max(int(ctx or 0), 1)

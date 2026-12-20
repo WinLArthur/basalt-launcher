@@ -52,6 +52,7 @@ DEFAULTS = {
     "checkpoint_pool_mib": 2048,
     "expert_cache": "",
     "spec": 8,
+    "spec_auto": True,
     "drafter": "auto",
     "conversation_idle_seconds": 0,
     "conversation_cache_mib": 0,
@@ -103,6 +104,20 @@ def _normalize_float_style(value) -> str:
 def _normalize_drafter(value) -> str:
     text = str(value or "auto").strip().lower()
     return text if text in DRAFTERS else "auto"
+
+
+def _bool_value(value, default: bool = True) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if text in ("1", "true", "on", "yes"):
+            return True
+        if text in ("0", "false", "off", "no", ""):
+            return False
+    if value is None:
+        return default
+    return bool(value)
 
 
 def _non_negative_int(value, default: int = 0) -> int:
@@ -297,6 +312,15 @@ def load() -> dict:
     merged["window_mode"] = mode if mode in WINDOW_MODES else "webview"
     # 旧配置把双卡参数写在了附加参数里：迁移成独立字段，界面才能显示和编辑
     raw = data if isinstance(data, dict) else {}
+    if "spec_auto" not in raw:
+        # Older versions always wrote spec=8. Treat that old default as
+        # "model default"; keep any deliberately customized value (4, 16...).
+        try:
+            merged["spec_auto"] = int(merged.get("spec") or 0) == int(DEFAULTS["spec"])
+        except (TypeError, ValueError):
+            merged["spec_auto"] = True
+    else:
+        merged["spec_auto"] = _bool_value(merged.get("spec_auto"))
     if isinstance(merged.get("extra_args"), str) and merged["extra_args"].strip():
         cleaned, gpu_mode, peer_reserve = _split_gpu_args(merged["extra_args"])
         migrated = False
@@ -339,6 +363,13 @@ def save(settings: dict) -> dict:
         merged["peer_reserve_mib"] = 0
     merged["float_opacity"] = _normalize_float_opacity(merged.get("float_opacity"))
     merged["float_style"] = _normalize_float_style(merged.get("float_style"))
+    if "spec_auto" not in settings:
+        try:
+            merged["spec_auto"] = int(merged.get("spec") or 0) == int(DEFAULTS["spec"])
+        except (TypeError, ValueError):
+            merged["spec_auto"] = True
+    else:
+        merged["spec_auto"] = _bool_value(merged.get("spec_auto"))
     merged["drafter"] = _normalize_drafter(merged.get("drafter"))
     merged["conversation_idle_seconds"] = _non_negative_int(merged.get("conversation_idle_seconds"))
     merged["conversation_cache_mib"] = _non_negative_int(merged.get("conversation_cache_mib"))
