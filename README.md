@@ -1,9 +1,9 @@
 # Basalt 启动器
 
-[![version](https://img.shields.io/badge/version-0.3.2--dual.13-blue)](https://github.com/WinLArthur/basalt-launcher/releases)
+[![version](https://img.shields.io/badge/version-0.3.4--dual.14-blue)](https://github.com/WinLArthur/basalt-launcher/releases)
 [简体中文](README.md) · [English](README.en.md)
 
-> **多显卡 fork**：本仓库是 [WinLArthur/basalt-launcher](https://github.com/WinLArthur/basalt-launcher) 的独立发布分支，基于上游 [Hjialiang/basalt-launcher](https://github.com/Hjialiang/basalt-launcher) v0.3.2，增加了多显卡支持。版本号带 `dual` 后缀，构建与下载见本仓库的 [Releases](https://github.com/WinLArthur/basalt-launcher/releases)。
+> **多显卡 fork**：本仓库是 [WinLArthur/basalt-launcher](https://github.com/WinLArthur/basalt-launcher) 的独立发布分支，基于上游 [Hjialiang/basalt-launcher](https://github.com/Hjialiang/basalt-launcher) v0.3.4，增加了多显卡支持与悬浮监控窗。版本号带 `dual` 后缀，构建与下载见本仓库的 [Releases](https://github.com/WinLArthur/basalt-launcher/releases)。
 
 给 [Basalt](https://github.com/jesdga95/basalt) 推理引擎做的 Windows 图形启动器：管理引擎版本、挑选 `.basalt` 模型、调启动参数、看硬件与引擎指标，需要时开局域网访问。**它不提供对话产品**——对话交给你的 Agent 或客户端，用界面给出的 `http://127.0.0.1:8080/v1` 接入。
 
@@ -19,9 +19,9 @@
 
 ## 下载安装
 
-最新版本：**[v0.3.2-dual.13](https://github.com/WinLArthur/basalt-launcher/releases/tag/v0.3.2-dual.13)**
+最新版本：**[v0.3.4-dual.14](https://github.com/WinLArthur/basalt-launcher/releases/tag/v0.3.4-dual.14)**
 
-1. 下载 `BasaltLauncher-v0.3.2-dual.13-windows-x64.zip`
+1. 下载 `BasaltLauncher-v0.3.4-dual.14-windows-x64.zip`
 2. 解压到任意可写目录（不要放 `C:\Program Files`，除非用管理员运行）
 3. 双击 `BasaltLauncher\BasaltLauncher.exe`
 
@@ -37,7 +37,7 @@ BasaltLauncher\
 几个提醒：
 
 - 内置窗口需要 **WebView2 Runtime**。Windows 11 自带；Windows 10 随 Edge 安装。缺失时自动回退到 Edge 应用窗口，再不行用默认浏览器，功能不受影响
-- 只有引擎 `basalt.exe serve` 需要 Python 3.12+ 和依赖；缺什么或版本与 `uv.lock` 不一致，自检会列出来，也可以直接点「一键安装/修复」
+- 只有引擎 `basalt.exe serve` 需要 Python 3.12–3.14 和依赖；缺什么或版本与 `uv.lock` 不一致，自检会列出来，也可以直接点「一键安装/修复」
 - 发行包未签名，SmartScreen 提示「未知发布者」时选「仍要运行」
 
 ## 界面
@@ -67,7 +67,7 @@ BasaltLauncher\
 
 ### 模型管理
 
-扫描模型目录里的 `.basalt`，也可以手动导入；列表里能设为当前模型、打开所在位置、移除。只登记路径，不联网下载。
+扫描模型目录里的 `.basalt`，也可以手动导入；列表里能设为当前模型、打开所在位置、移除。只登记路径，不联网下载。支持 v2 单文件与 v3 分卷：分卷请选择 `-01.basalt` 启动卷，启动器会校验其余分卷是否齐全；导入到模型目录时会把整个包的所有分卷一起复制。
 
 ### 运行
 
@@ -142,7 +142,7 @@ engines\
 ```
 
 - 已验证引擎版本：0.7.1 / 0.7.3 / 0.8.0 / 0.9.0 / 0.10.0。0.10.0 新增 dense 模型 Muse Glimmer 1.5 30B（最高 1,048,576 上下文、DFlash 2 默认 `spec=16`、split 最多 8 卡），并修复 Qwen4 图片借用专家槽位后的映射文件缓存回填
-- 引擎需要 Python 3.12+，依赖：`numpy / jinja2 / pyyaml / regex / tqdm / pillow / pypdf / psutil`；引擎 0.8.0 起会按自带的 `uv.lock` 严格校验版本，启动器的一键修复会在引擎目录建 `.venv` 并安装锁定版本
+- 引擎需要 Python 3.12–3.14，依赖：`numpy / jinja2 / pyyaml / regex / tqdm / pillow / pypdf / psutil`；引擎 0.8.0 起会按自带的 `uv.lock` 严格校验版本，启动器的一键修复会在引擎目录建 `.venv` 并安装锁定版本
 - 引擎还要 CUDA 13 运行库与 cuBLAS（`cublas64_13.dll`、`cublasLt64_13.dll`）；缺了会以 `-1073741515` 退出
 - 启动器 exe 自带 psutil：监测页的网卡吞吐、CPU 频率、磁盘读写速率与引擎进程内存估算依赖它；缺失时这些项显示「需要 psutil」，不影响启动与推理
 - 这些都由「设置 → 启动器自检」检查，缺 Python / 缺 CUDA 可以直接一键修复
