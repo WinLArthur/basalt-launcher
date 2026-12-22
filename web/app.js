@@ -2841,13 +2841,19 @@
       }
       await applyWeb();
     });
-    on("#run-recommend", "click", async () => {
+    async function applyRecommendation(profile) {
       const model = $("#run-model").value || (store.settings || {}).last_model || "";
       if (!model) { toast("先选一个模型", true); return; }
       const gpuIds = selectedGpuIds();
-      const res = await api("/api/recommend?model=" + encodeURIComponent(model)
-        + "&gpu=" + encodeURIComponent(gpuIds.join(",") || "0"));
-      if (!res.ok || !res.preset) { toast("这个模型还没有推荐参数", true); return; }
+      let url = "/api/recommend?model=" + encodeURIComponent(model);
+      if (profile) url += "&profile=" + encodeURIComponent(profile);
+      else url += "&gpu=" + encodeURIComponent(gpuIds.join(",") || "0");
+      const res = await api(url);
+      if (!res.ok || !res.preset) {
+        const gpuCount = ((store.hw || {}).gpus || []).length;
+        toast(profile === "dual" && gpuCount < 2 ? "需要两张 NVIDIA 显卡才能使用双卡配置" : "这个模型还没有推荐参数", true);
+        return;
+      }
       const rec = res.preset.settings;
       $("#run-kv").value = rec.kv;
       $("#run-kvres").value = rec.kv_resident ?? 0;
@@ -2876,8 +2882,11 @@
         return;
       }
       await saveRunNow();
-      toast("已应用推荐参数");
-    });
+      toast(profile === "single" ? "已应用单卡配置" : profile === "dual" ? "已应用双卡配置" : "已应用推荐参数");
+    }
+    on("#run-recommend", "click", () => applyRecommendation(""));
+    on("#run-preset-single", "click", () => applyRecommendation("single"));
+    on("#run-preset-dual", "click", () => applyRecommendation("dual"));
 
     on("#run-key-gen", "click", async () => {
       const res = await api("/api/settings/key", {});

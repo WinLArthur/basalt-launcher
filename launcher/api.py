@@ -528,9 +528,15 @@ class Handler(BaseHTTPRequestHandler):
             hw = telemetry.snapshot()
             gpus = hw.get("gpus") or []
             by_index = {int(g.get("index", 0)): g for g in gpus}
+            profile = str((query.get("profile") or [""])[0]).strip().lower()
             spec = str((query.get("gpu") or [settings.get("gpu") or "0"])[0]).strip()
             chosen: list[dict] = []
-            if spec.lower() == "all":
+            if profile in ("single", "dual"):
+                # Explicit local presets ignore the checkboxes: single always
+                # takes the lowest-index GPU, dual takes the first two.
+                ordered = sorted(gpus, key=lambda g: int(g.get("index", 0)))
+                chosen = ordered[:1] if profile == "single" else ordered[:2]
+            elif spec.lower() == "all":
                 chosen = list(gpus)
             else:
                 for part in spec.split(","):
@@ -550,13 +556,17 @@ class Handler(BaseHTTPRequestHandler):
             ram_avail_gib = mem.get("available", 0) / 1024 ** 3
             info = mod.file_info(Path(model)) if Path(model).exists() else {}
             name = info.get("name") or Path(model).stem
-            if len(chosen) >= 2:
+            if profile in ("single", "dual"):
+                preset = recommend.local_profile(name, profile, per_gpu_gib, ram_gib,
+                                                 ram_avail_gib, gpu_ids)
+            elif len(chosen) >= 2:
                 preset = recommend.suggest_multi(name, per_gpu_gib, ram_gib,
                                                  ram_avail_gib, gpu_ids)
             else:
                 preset = recommend.suggest(name, per_gpu_gib[0] if per_gpu_gib else 0,
                                            ram_gib, ram_avail_gib)
             self._json({"ok": True, "preset": preset,
+                        "profile": profile or None,
                         "hw": {"vram_gib": round(sum(per_gpu_gib), 1),
                                "vram_per_gpu_gib": [round(v, 1) for v in per_gpu_gib],
                                "gpu_count": len(chosen), "gpu_ids": gpu_ids,

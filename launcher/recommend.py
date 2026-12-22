@@ -59,6 +59,40 @@ DUAL_NOTE = (
     "映射文件缓存回填，也改善了长提示与图片的显存预留。若经常一次读入很长的冷文档，改勾单卡 GPU0 会更快。"
 )
 
+# 本机两个显式预设：单卡只用主卡，让放不下的 Qwen4 专家走引擎的 RAM 专家层；
+# 双卡固定 split，给 32 GB 主机留出系统内存。两个预设都显式写全启动参数，
+# 不再依赖按下按钮时表单里碰巧勾选了哪几张卡。
+SINGLE_LOCAL_OVERRIDES = {
+    "gpu_mode": "",
+    "peer_reserve_mib": 0,
+    "resident_budget_gib": 0,
+    "vram_reserve_mib": 512,
+    "ram_reserve_mib": 3072,
+    "spec": 8,
+    "spec_auto": True,
+    "drafter": "dflash2",
+    "conversation_idle_seconds": 0,
+    "conversation_cache_mib": 0,
+}
+
+SINGLE_NOTE = (
+    "本机单卡配置：仅使用 GPU 0，关闭多卡模式。16 GB 卡放不下的专家交给引擎的 RAM 专家层，"
+    "常驻专家预算留自动（0），RAM 预留 3072 MiB；KV 用 nvfp4，上下文 262144，"
+    "DFlash 2 草稿器，投机窗口跟随模型默认（Qwen4 为 8）。"
+)
+
+LOCAL_DUAL_OVERRIDES = {
+    **DUAL_SPLIT_OVERRIDES,
+    "conversation_idle_seconds": 0,
+    "conversation_cache_mib": 0,
+}
+
+LOCAL_DUAL_NOTE = (
+    "本机双卡配置：GPU 0 + GPU 1，split 按层拆分；KV 用 nvfp4，上下文 262144，"
+    "DFlash 2 草稿器，投机窗口跟随模型默认（Qwen4 为 8）；显存/内存预留 512/3072 MiB，"
+    "常驻内存专家上限 2 GiB。适合两张 16 GB 卡和 32 GB 主机内存。"
+)
+
 
 def suggest(model_name: str, vram_gib: float, ram_gib: float,
             ram_avail_gib: float | None = None) -> dict | None:
@@ -121,5 +155,52 @@ def suggest_multi(model_name: str, vram_per_gpu_gib: list[float], ram_gib: float
             "settings": settings,
             "measured": {},
             "note": DUAL_NOTE,
+        }
+    return None
+
+
+def local_profile(model_name: str, profile: str, vram_per_gpu_gib: list[float],
+                  ram_gib: float, ram_avail_gib: float | None = None,
+                  gpu_ids: list[int] | None = None) -> dict | None:
+    """Return one of the explicit local-machine presets for Qwen4-35B-A3B.
+
+    ``profile`` is "single" or "dual". ``gpu_ids`` are the GPU indices the API
+    chose (sorted by index); single takes the first, dual takes the first two.
+    The returned settings are complete enough to fill the Run form directly.
+    """
+    profile = str(profile or "").strip().lower()
+    ids = [int(i) for i in (gpu_ids or [])]
+    if profile == "single":
+        if not vram_per_gpu_gib or not ids:
+            return None
+        base = suggest(model_name, vram_per_gpu_gib[0], ram_gib, ram_avail_gib)
+        if base is None:
+            return None
+        settings = dict(base["settings"])
+        settings.update(SINGLE_LOCAL_OVERRIDES)
+        settings["gpu"] = str(ids[0])
+        return {
+            "id": base["id"] + "-local-single",
+            "label": "单卡配置",
+            "settings": settings,
+            "measured": base.get("measured") or {},
+            "note": SINGLE_NOTE,
+        }
+    if profile == "dual":
+        if len(vram_per_gpu_gib) < 2 or len(ids) < 2:
+            return None
+        ids = ids[:2]
+        base = suggest_multi(model_name, vram_per_gpu_gib[:2], ram_gib, ram_avail_gib, ids)
+        if base is None:
+            return None
+        settings = dict(base["settings"])
+        settings.update(LOCAL_DUAL_OVERRIDES)
+        settings["gpu"] = ",".join(str(i) for i in ids)
+        return {
+            "id": base["id"] + "-local-dual",
+            "label": "双卡配置",
+            "settings": settings,
+            "measured": {},
+            "note": LOCAL_DUAL_NOTE,
         }
     return None
