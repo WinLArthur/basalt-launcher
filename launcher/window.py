@@ -1079,10 +1079,13 @@ def open_native(url: str, settings: dict) -> None:
     tracker.start()
 
     def on_gui_ready() -> None:
-        # Upstream v0.3.4 geometry first, then the fork's floating-window setup.
+        # pywebview creates child windows on a worker thread after the main
+        # window is shown. Run the old float setup before waiting on window
+        # geometry: waiting first used to touch float_win.native while its
+        # WebView2 child was still being constructed (blank floating window).
+        _after_gui_start()
         if target_rect:
             _place_window(target_rect[:4])
-        _after_gui_start()
 
     try:
         if icon.is_file():

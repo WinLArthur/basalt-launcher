@@ -19,9 +19,9 @@ Since 0.3.0 the UI runs in a **WebView2 window**: no extra Edge instance, no bro
 
 ## Install
 
-Latest: **[v0.3.4-dual.14](https://github.com/WinLArthur/basalt-launcher/releases/tag/v0.3.4-dual.14)**
+Latest: **[v0.3.4-dual.15](https://github.com/WinLArthur/basalt-launcher/releases/tag/v0.3.4-dual.15)**
 
-1. Download `BasaltLauncher-v0.3.4-dual.14-windows-x64.zip`
+1. Download `BasaltLauncher-v0.3.4-dual.15-windows-x64.zip`
 2. Extract to a writable folder (avoid `C:\Program Files` unless running as admin)
 3. Run `BasaltLauncher\BasaltLauncher.exe`
 
