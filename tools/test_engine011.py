@@ -128,6 +128,18 @@ with tempfile.TemporaryDirectory(prefix="basalt-011-config-") as td:
     finally:
         cfg.RUN_DIR = old_run_dir
 
+old_data_dir = cfg.DATA_DIR
+with tempfile.TemporaryDirectory(prefix="basalt-011-temp-") as td:
+    cfg.DATA_DIR = Path(td) / "data"
+    try:
+        child_env = engine_mod.engine_child_env()
+        want_temp = cfg.DATA_DIR / "tmp"
+        case("engine child gets a persistent app-owned TEMP/TMP",
+             child_env.get("TEMP") == str(want_temp) and child_env.get("TMP") == str(want_temp)
+             and want_temp.is_dir(), str(child_env.get("TEMP")))
+    finally:
+        cfg.DATA_DIR = old_data_dir
+
 if failures:
     print(f"{len(failures)} failed: {failures}")
     sys.exit(1)

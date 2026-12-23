@@ -19,9 +19,9 @@
 
 ## 下载安装
 
-最新版本：**[v0.3.4-dual.19](https://github.com/WinLArthur/basalt-launcher/releases/tag/v0.3.4-dual.19)**
+最新版本：**[v0.3.4-dual.20](https://github.com/WinLArthur/basalt-launcher/releases/tag/v0.3.4-dual.20)**
 
-1. 下载 `BasaltLauncher-v0.3.4-dual.19-windows-x64.zip`
+1. 下载 `BasaltLauncher-v0.3.4-dual.20-windows-x64.zip`
 2. 解压到任意可写目录（不要放 `C:\Program Files`，除非用管理员运行）
 3. 双击 `BasaltLauncher\BasaltLauncher.exe`
 

@@ -20,6 +20,27 @@ IS_WINDOWS = os.name == "nt"
 CREATE_NO_WINDOW = 0x08000000 if IS_WINDOWS else 0
 
 
+def engine_child_env() -> dict[str, str]:
+    """Give the engine (and its vision worker) a TEMP that survives this app.
+
+    A launcher started by a tool/terminal can inherit a per-session TEMP that
+    is removed while the engine is still running.  The 0.11 vision encoder
+    creates basalt-vision-* directories there, so image requests would fail
+    with FileNotFoundError.  Pin TEMP/TMP to the launcher's own data folder.
+    """
+    env = dict(os.environ)
+    temp_dir = cfg.DATA_DIR / "tmp"
+    try:
+        temp_dir.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return env
+    value = str(temp_dir)
+    env["TEMP"] = value
+    env["TMP"] = value
+    env["TMPDIR"] = value
+    return env
+
+
 def http_json(url: str, key: str = "", timeout: float = 2.0, payload=None, timeout_post: float = 120.0):
     data = None
     headers = {"Accept": "application/json"}
@@ -255,6 +276,7 @@ class EngineManager:
         self._append("$ " + " ".join(f'"{a}"' if " " in a else a for a in args), "cmd")
         try:
             creation = CREATE_NO_WINDOW
+            child_env = engine_child_env()
             self.proc = subprocess.Popen(
                 args,
                 cwd=str(cfg.resolve_engine_dir(settings)),
@@ -265,6 +287,7 @@ class EngineManager:
                 errors="replace",
                 bufsize=1,
                 creationflags=creation,
+                env=child_env,
             )
         except OSError as exc:
             with self.lock:
