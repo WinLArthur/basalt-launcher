@@ -393,6 +393,19 @@
                 </label>
               </div>
               <div class="field-row">
+                <label class="field" style="flex:1 1 100%">
+                  <span>预填充块大小（0.11 --prefill）</span>
+                  <select id="run-prefill">
+                    <option value="">自动（引擎按显存决定）</option>
+                    <option value="8192">8192 tokens</option>
+                    <option value="16384">16384 tokens</option>
+                    <option value="32768">32768 tokens（长文调优）</option>
+                    <option value="65536">65536 tokens</option>
+                  </select>
+                  <span class="field-note">0.11长文调优：单卡/split用32768（3次260,983-token冷读中位总耗时单卡17.75→16.67s、split20.19→17.82s）；tensor用自动，65536在本机单卡反而更慢</span>
+                </label>
+              </div>
+              <div class="field-row">
                 <label class="field"><span>Drafter（草稿器）</span>
                   <select id="run-drafter">
                     <option value="auto">自动（引擎按模型 / 显卡选择）</option>

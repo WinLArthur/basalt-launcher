@@ -19,6 +19,7 @@ PRESETS = [
             "ple_io": "direct",
             "max_running": 1,
             "max_context": 262144,
+            "prefill": "32768",
             "vram_reserve_mib": 512,
             "ram_reserve_mib": 1024,
             "spec": 8,
@@ -54,6 +55,7 @@ DUAL_SPLIT_OVERRIDES = {
     "peer_reserve_mib": 0,
     "spec": 8,
     "drafter": "dflash2",
+    "prefill": "32768",
     "kv_disk": "",
     "conversation_idle_seconds": 0,
     "conversation_cache_mib": 0,
@@ -76,6 +78,7 @@ DUAL_TENSOR_OVERRIDES = {
     "spec": 8,
     "spec_auto": True,
     "drafter": "dflash2",
+    "prefill": "",  # tensor: engine auto (forced 32768/65536 is shrunk to 6144)
     "vision": "dynamic",
     "expert_cache": "auto",
     "conversation_idle_seconds": 0,
@@ -118,7 +121,7 @@ def _split_fallback_note(vram_free_per_gpu_gib: list[float] | None,
         why = "当前资源条件不满足 tensor 预设"
     return (
         f"双卡配置回退为 split：{why}。固定 GPU 0+1 按层拆分；KV nvfp4，上下文 262144，"
-        "DFlash 2 草稿器，投机窗口跟随模型默认（Qwen4 为 8）；显存/内存预留 512/3072 MiB，"
+        "DFlash 2 草稿器，投机窗口跟随模型默认（Qwen4 为 8）；prefill=32768（长文调优），显存/内存预留 512/3072 MiB，"
         "常驻内存专家上限 2 GiB。关闭占用显存（包括副卡）的其它程序后，重新点「双卡配置」可切到 tensor。"
     )
 
@@ -131,6 +134,7 @@ def _tensor_note(vram_free_per_gpu_gib: list[float] | None) -> str:
         "tensor加载会把整包权重临时读进主机RAM（约17.5 GiB）；这台32 GB机器必须关闭 amane 等大内存程序，"
         "并让 ram-reserve-mib 显式=0（引擎会警告 RAM guard off）才能通过加载watchdog。"
         "tensor 不会把专家回退到内存或 SSD；若启动日志提示某张卡显存不足，请再释放显存或改用 split。"
+        "本机256K冷读实测tensor约49s，单卡配置约17s；长文优先单卡配置，tensor保持prefill auto。"
     )
 
 
@@ -146,6 +150,7 @@ SINGLE_LOCAL_OVERRIDES = {
     "spec": 8,
     "spec_auto": True,
     "drafter": "dflash2",
+    "prefill": "32768",
     "kv_disk": "",
     "conversation_idle_seconds": 0,
     "conversation_cache_mib": 0,
@@ -154,7 +159,9 @@ SINGLE_LOCAL_OVERRIDES = {
 SINGLE_NOTE = (
     "本机单卡配置（0.11复测）：仅使用 GPU 0，关闭多卡模式。16 GB 卡放不下的专家交给引擎的 RAM 专家层，"
     "常驻专家预算留自动（0），RAM 预留 3072 MiB；KV 用 nvfp4，上下文 262144，"
-    "DFlash 2 草稿器，投机窗口跟随模型默认（Qwen4 为 8）。短请求实测 NVFP4 KV 仍快于 KV 落盘；"
+    "DFlash 2 草稿器，投机窗口跟随模型默认（Qwen4 为 8）。"
+    "0.11长文调优prefill=32768：3次260,983-token冷读中位预填充16.1K→17.2K tok/s，"
+    "TTFT16.19→15.21s，总17.75→16.67s；短请求基本不变。短请求实测 NVFP4 KV 仍快于 KV 落盘；"
     "若要把长上下文的流式 KV 放盘，请手动设 KV=int8、KV 驻留显存≥20480，并填写下方 KV 落盘目录。"
 )
 

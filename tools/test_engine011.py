@@ -110,15 +110,21 @@ with tempfile.TemporaryDirectory(prefix="basalt-011-config-") as td:
     try:
         mgr = engine_mod.EngineManager()
         ts = dict(base, gpu="0,1", gpu_mode="tensor", kv="nvfp4", ram_reserve_mib=0,
-                  drafter="dflash2", spec_auto=True, ple_io="direct", vision="dynamic")
+                  drafter="dflash2", spec_auto=True, ple_io="direct", vision="dynamic", prefill="")
         built = json.loads(mgr.build_config(ts, MODEL).read_text(encoding="utf-8"))
         case("build_config keeps tensor mode", built["models"][0].get("gpu-mode") == "tensor")
         case("tensor config explicitly passes ram-reserve-mib 0",
              "ram-reserve-mib" in built["engine"] and built["engine"]["ram-reserve-mib"] == 0,
              str(built["engine"].get("ram-reserve-mib")))
-        split = dict(ts, gpu_mode="split", ram_reserve_mib=3072)
+        case("tensor auto leaves prefill out of the engine config", "prefill" not in built["engine"])
+        split = dict(ts, gpu_mode="split", ram_reserve_mib=3072, prefill="32768")
         built_split = json.loads(mgr.build_config(split, MODEL).read_text(encoding="utf-8"))
         case("split keeps 3072 MiB RAM reserve", built_split["engine"].get("ram-reserve-mib") == 3072)
+        case("tuned prompt chunk reaches the engine config as an integer",
+             built_split["engine"].get("prefill") == 32768, str(built_split["engine"].get("prefill")))
+        case("prompt chunk accepts only known safe sizes",
+             cfg._normalize_prefill("32768") == "32768" and cfg._normalize_prefill("auto") == ""
+             and cfg._normalize_prefill("bogus") == "" and cfg._normalize_prefill(16384) == "16384")
     finally:
         cfg.RUN_DIR = old_run_dir
 

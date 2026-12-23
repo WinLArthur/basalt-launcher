@@ -800,5 +800,8 @@
   "每卡显存足够，但 0.11 tensor加载会把整包权重临时读进主机RAM（约17.5 GiB）；": "Each card has enough VRAM, but 0.11 tensor loading temporarily stages the whole pack in host RAM (~17.5 GiB);",
   "引擎的RAM load watchdog还会受 ram-reserve 影响。": "The engine's RAM load watchdog also depends on ram-reserve.",
   "退出 amane 等大内存程序，或改用 split / 单卡配置": "Exit large-RAM programs such as amane, or use split / the single-GPU preset",
-  "tensor预设会显式把 ram-reserve-mib 设为0来关闭加载watchdog；仍须先留够主机RAM": "The tensor preset explicitly sets ram-reserve-mib to 0 to turn off the load watchdog; host RAM must still be available first"
+  "tensor预设会显式把 ram-reserve-mib 设为0来关闭加载watchdog；仍须先留够主机RAM": "The tensor preset explicitly sets ram-reserve-mib to 0 to turn off the load watchdog; host RAM must still be available first",
+  "预填充块大小（0.11 --prefill）": "Prefill chunk size (0.11 --prefill)",
+  "32768 tokens（长文调优）": "32768 tokens (long-doc tuned)",
+  "0.11长文调优：单卡/split用32768（3次260,983-token冷读中位总耗时单卡17.75→16.67s、split20.19→17.82s）；tensor用自动，65536在本机单卡反而更慢": "0.11 long-doc tuning: use 32768 for single/split (3-run median wall time for a 260,983-token cold read: single 17.75→16.67s, split 20.19→17.82s). Leave tensor on auto; 65536 was slower on the single card here"
 }

@@ -19,9 +19,9 @@
 
 ## 下载安装
 
-最新版本：**[v0.3.4-dual.18](https://github.com/WinLArthur/basalt-launcher/releases/tag/v0.3.4-dual.18)**
+最新版本：**[v0.3.4-dual.19](https://github.com/WinLArthur/basalt-launcher/releases/tag/v0.3.4-dual.19)**
 
-1. 下载 `BasaltLauncher-v0.3.4-dual.18-windows-x64.zip`
+1. 下载 `BasaltLauncher-v0.3.4-dual.19-windows-x64.zip`
 2. 解压到任意可写目录（不要放 `C:\Program Files`，除非用管理员运行）
 3. 双击 `BasaltLauncher\BasaltLauncher.exe`
 
@@ -76,6 +76,7 @@ BasaltLauncher\
 - **0.9.0 新选项**：可选 Drafter 并按模型/显卡自动选择；可设「空闲对话移出显存（秒）」与「空闲对话缓存（MiB）」，用 0.9.0 的空闲会话回收/停放释放 VRAM 与专家缓存，同时保留可恢复的长会话
 - **0.10.0 适配**：投机窗口可设为「自动跟随模型默认」（Qwen4=8，Muse Glimmer 1.5=16），保留旧配置里手调过的值。占用预估支持 0.10 的 dense 模型 **Muse Glimmer 1.5 30B**（DFlash 2、nvfp4 KV、最高 1,048,576 上下文、split 最多 8 张卡）；多卡选项不再写死两张卡。
 - **0.11.0 适配**：多卡新增 **tensor**（每个专家和每一层对半切到两张卡；需恰好两张 sm_120、每卡都要装得下半片专家，不能溢写到 RAM/SSD）。32GB主机的tensor预设会显式设`ram-reserve-mib=0`（关闭加载watchdog），因为0.11加载会先把约17.5GiB整包权重暂存到主机RAM；启用前要先退出amane等大内存程序，并留约18GiB可用内存。新增 **KV 落盘目录**（`--kv-disk`，仅 INT8 KV、`kv-resident≥20480`、单并发）；投机窗口上限提到 64（Qwen4 单卡单槽可试 32，默认仍自动 8）。占用预估按 tensor 的逐卡硬门槛和主机RAM加载门槛判断，KV 落盘不再误算进内存占用
+- **长文调优（0.11实测）**：运行页新增「预填充块大小（`--prefill`）」。Qwen4单卡配置与split回退用`prefill=32768`：3次260,983-token冷读中位prefill 16.1K→17.2K tok/s、TTFT16.19→15.21s、总耗时17.75→16.67s；split总20.19→17.82s；短请求基本不变。tensor保持auto（强制32768/65536会被引擎降为6144块且无收益），65536在单卡也更慢。本机256K冷读总耗时：单卡（32768）约16.7s，split约17.8s，tensor约49s，所以长文首选单卡配置
 - **控制**：启动 / 停止 / 重启、API Key、实时控制台
 - **推荐参数**：一键填入实测过的配置；Qwen4-35B-A3B另有独立的 **单卡配置** 与 **双卡配置** 两个本机预设（单卡只用GPU 0、由引擎把放不下的专家放RAM；双卡固定GPU 0+1，0.11空闲显存足够时优先tensor，否则回退split并提示原因），不依赖当前勾选；模型运行时参数锁定，停止后可改
 - **多显卡**：显卡多选与 peer / split 工作模式，见下节

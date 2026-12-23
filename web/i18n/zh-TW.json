@@ -800,5 +800,8 @@
   "每卡显存足够，但 0.11 tensor加载会把整包权重临时读进主机RAM（约17.5 GiB）；": "每卡顯示記憶體足夠，但0.11 tensor載入會先將整包權重暫存到主機RAM（約17.5 GiB）；",
   "引擎的RAM load watchdog还会受 ram-reserve 影响。": "引擎的RAM load watchdog還會受ram-reserve影響。",
   "退出 amane 等大内存程序，或改用 split / 单卡配置": "結束 amane 等大記憶體程式，或改用 split / 單卡設定",
-  "tensor预设会显式把 ram-reserve-mib 设为0来关闭加载watchdog；仍须先留够主机RAM": "tensor預設會明確把ram-reserve-mib設為0以關閉載入watchdog；仍須先留足主機RAM"
+  "tensor预设会显式把 ram-reserve-mib 设为0来关闭加载watchdog；仍须先留够主机RAM": "tensor預設會明確把ram-reserve-mib設為0以關閉載入watchdog；仍須先留足主機RAM",
+  "预填充块大小（0.11 --prefill）": "預填充塊大小（0.11 --prefill）",
+  "32768 tokens（长文调优）": "32768 tokens（長文調優）",
+  "0.11长文调优：单卡/split用32768（3次260,983-token冷读中位总耗时单卡17.75→16.67s、split20.19→17.82s）；tensor用自动，65536在本机单卡反而更慢": "0.11長文調優：單卡/split用32768（3次260,983-token冷讀中位總耗時單卡17.75→16.67s、split20.19→17.82s）；tensor用自動，65536在本機單卡反而更慢"
 }

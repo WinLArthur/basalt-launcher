@@ -43,6 +43,7 @@ DEFAULTS = {
     "kv_disk": "",
     "max_context": 131072,
     "max_running": 1,
+    "prefill": "",
     "vision": "dynamic",
     "ple_io": "direct",
     "gpu": "0",
@@ -97,6 +98,13 @@ def _normalize_float_opacity(value) -> float:
 
 FLOAT_STYLES = ("square", "top")
 DRAFTERS = ("auto", "dflash2", "mtp", "dmtp")
+PREFILL_SIZES = ("", "8192", "16384", "32768", "65536")
+
+
+def _normalize_prefill(value) -> str:
+    """Empty means the engine's automatic prompt chunk size."""
+    text = str(value or "").strip().lower()
+    return "" if text in ("auto", "0") else (text if text in PREFILL_SIZES else "")
 
 
 def _normalize_float_style(value) -> str:
@@ -347,6 +355,7 @@ def load() -> dict:
     merged["float_opacity"] = _normalize_float_opacity(merged.get("float_opacity"))
     merged["float_style"] = _normalize_float_style(merged.get("float_style"))
     merged["drafter"] = _normalize_drafter(merged.get("drafter"))
+    merged["prefill"] = _normalize_prefill(merged.get("prefill"))
     merged["kv_disk"] = str(merged.get("kv_disk") or "").strip()
     merged["conversation_idle_seconds"] = _non_negative_int(merged.get("conversation_idle_seconds"))
     merged["conversation_cache_mib"] = _non_negative_int(merged.get("conversation_cache_mib"))
@@ -374,6 +383,7 @@ def save(settings: dict) -> dict:
     else:
         merged["spec_auto"] = _bool_value(merged.get("spec_auto"))
     merged["drafter"] = _normalize_drafter(merged.get("drafter"))
+    merged["prefill"] = _normalize_prefill(merged.get("prefill"))
     merged["kv_disk"] = str(merged.get("kv_disk") or "").strip()
     merged["conversation_idle_seconds"] = _non_negative_int(merged.get("conversation_idle_seconds"))
     merged["conversation_cache_mib"] = _non_negative_int(merged.get("conversation_cache_mib"))

@@ -165,6 +165,11 @@ class EngineManager:
         drafter = str(settings.get("drafter") or "auto").strip().lower()
         if drafter in ("dflash2", "mtp", "dmtp"):
             engine["drafter"] = drafter
+        prefill = str(settings.get("prefill") or "").strip().lower()
+        if prefill.isdigit():
+            # 0.11 prompt chunk size (empty = engine auto). The tuned Qwen4
+            # single/split presets use 32768; tensor keeps auto.
+            engine["prefill"] = int(prefill)
         try:
             idle_seconds = max(0, int(settings.get("conversation_idle_seconds") or 0))
         except (TypeError, ValueError):

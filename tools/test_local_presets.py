@@ -42,6 +42,7 @@ if single:
     case("single keeps direct n-gram I/O", s["ple_io"] == "direct")
     case("single keeps dynamic vision", s["vision"] == "dynamic")
     case("single clears any old KV disk path", s.get("kv_disk") == "", repr(s.get("kv_disk")))
+    case("single uses tuned 32768 prompt chunk", s.get("prefill") == "32768", str(s.get("prefill")))
 
 VER = "0.11.0 (14a54d7236)"
 dual = recommend.local_profile(MODEL, "dual", VRAM, 31.4, 20.0, IDS,
@@ -66,6 +67,7 @@ if dual:
     case("tensor clears KV disk", s.get("kv_disk") == "" and s.get("kv_resident") == 0)
     case("tensor note names the mode", "tensor" in dual["note"])
     case("tensor note warns about the RAM staging gate", "RAM guard off" in dual["note"])
+    case("tensor leaves prompt chunk on engine auto", s.get("prefill") == "", str(s.get("prefill")))
 
 low = recommend.local_profile(MODEL, "dual", VRAM, 31.4, 20.0, IDS,
                               vram_free_per_gpu_gib=[14.5, 9.7], engine_version=VER)
@@ -78,6 +80,8 @@ if low:
          str(s.get("resident_budget_gib")))
     case("split fallback keeps the normal 3072 MiB RAM reserve", s["ram_reserve_mib"] == 3072,
          str(s.get("ram_reserve_mib")))
+    case("split fallback uses tuned 32768 prompt chunk", s.get("prefill") == "32768",
+         str(s.get("prefill")))
     case("fallback note includes actual free VRAM",
          "14.5 / 9.7 GiB" in low["note"] and "回退为 split" in low["note"], low["note"][:80])
     case("fallback uses measured Qwen4 context", s["max_context"] == 262144)
@@ -105,11 +109,12 @@ auto_tensor = recommend.suggest_multi(MODEL, VRAM, 31.4, 20.0, IDS,
                                       vram_free_per_gpu_gib=[14.0, 14.0], engine_version=VER)
 case("automatic dual recommendation uses tensor when it fits",
      auto_tensor is not None and auto_tensor["settings"]["gpu_mode"] == "tensor"
-     and auto_tensor.get("mode") == "tensor")
+     and auto_tensor.get("mode") == "tensor" and auto_tensor["settings"].get("prefill") == "")
 auto_split = recommend.suggest_multi(MODEL, VRAM, 31.4, 20.0, IDS,
                                      vram_free_per_gpu_gib=[14.0, 9.6], engine_version=VER)
 case("automatic dual recommendation falls back with a busy card",
-     auto_split is not None and auto_split["settings"]["gpu_mode"] == "split")
+     auto_split is not None and auto_split["settings"]["gpu_mode"] == "split"
+     and auto_split["settings"].get("prefill") == "32768")
 case("version parser handles the real 0.11 version string",
      recommend.engine_at_least(VER, (0, 11, 0)) and not recommend.engine_at_least("0.10.0", (0, 11, 0)))
 
