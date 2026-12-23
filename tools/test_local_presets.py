@@ -55,7 +55,7 @@ if dual:
     case("0.11 dual with room uses tensor", s["gpu_mode"] == "tensor", str(s.get("gpu_mode")))
     case("tensor does not use a RAM expert cap", s["resident_budget_gib"] == 0,
          str(s.get("resident_budget_gib")))
-    case("dual keeps 3072 MiB for the OS", s["ram_reserve_mib"] == 3072,
+    case("tensor writes an explicit zero RAM reserve for its load staging", s["ram_reserve_mib"] == 0,
          str(s.get("ram_reserve_mib")))
     case("tensor uses measured Qwen4 context", s["max_context"] == 262144,
          str(s.get("max_context")))
@@ -65,6 +65,7 @@ if dual:
     case("tensor keeps one request slot", s["max_running"] == 1)
     case("tensor clears KV disk", s.get("kv_disk") == "" and s.get("kv_resident") == 0)
     case("tensor note names the mode", "tensor" in dual["note"])
+    case("tensor note warns about the RAM staging gate", "RAM guard off" in dual["note"])
 
 low = recommend.local_profile(MODEL, "dual", VRAM, 31.4, 20.0, IDS,
                               vram_free_per_gpu_gib=[14.5, 9.7], engine_version=VER)
@@ -75,6 +76,8 @@ if low:
     case("fallback uses split", s["gpu_mode"] == "split", str(s.get("gpu_mode")))
     case("fallback caps resident RAM experts at 2 GiB", s["resident_budget_gib"] == 2,
          str(s.get("resident_budget_gib")))
+    case("split fallback keeps the normal 3072 MiB RAM reserve", s["ram_reserve_mib"] == 3072,
+         str(s.get("ram_reserve_mib")))
     case("fallback note includes actual free VRAM",
          "14.5 / 9.7 GiB" in low["note"] and "回退为 split" in low["note"], low["note"][:80])
     case("fallback uses measured Qwen4 context", s["max_context"] == 262144)
@@ -88,6 +91,12 @@ old = recommend.local_profile(MODEL, "dual", VRAM, 31.4, 20.0, IDS,
                               vram_free_per_gpu_gib=[15.0, 15.0], engine_version="0.10.0")
 case("old engine never gets tensor", old is not None and old["settings"]["gpu_mode"] == "split"
      and "不支持 tensor" in old["note"])
+low_ram = recommend.local_profile(MODEL, "dual", VRAM, 31.4, 17.5, IDS,
+                                  vram_free_per_gpu_gib=[14.5, 15.5], engine_version=VER)
+case("low available host RAM also selects split fallback",
+     low_ram is not None and low_ram.get("mode") == "split"
+     and "主机可用内存 17.5 GiB" in low_ram["note"],
+     str(low_ram and low_ram["note"][:120]))
 legacy = recommend.local_profile(MODEL, "dual", VRAM, 31.4, 20.0, IDS)
 case("no free-VRAM data stays on conservative split",
      legacy is not None and legacy["settings"]["gpu_mode"] == "split")

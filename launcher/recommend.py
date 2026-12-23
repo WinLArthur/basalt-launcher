@@ -45,6 +45,7 @@ LOW_RAM_NOTE = "内存偏紧：n-gram 表改为按需读盘（ple-io direct）�
 # 0.11 tensor 要求每张卡各自常驻半片专家；本卡实测 262144 + NVFP4 KV 每卡约需 12 GiB 空闲显存。
 # 其它程序占住副卡时不能硬上 tensor，回退 split 并在返回的 note 里说明原因。
 TENSOR_MIN_FREE_GIB = 12.0
+TENSOR_MIN_RAM_AVAIL_GIB = 18.0  # 0.11 tensor加载需把整包权重临时暂存到主机RAM（本机约17.5 GiB）
 DUAL_SPLIT_OVERRIDES = {
     "vram_reserve_mib": 512,
     "ram_reserve_mib": 3072,
@@ -66,7 +67,9 @@ DUAL_TENSOR_OVERRIDES = {
     "max_running": 1,
     "ple_io": "direct",
     "vram_reserve_mib": 512,
-    "ram_reserve_mib": 3072,
+    # tensor 加载要把整包权重暂存到主机RAM；本机32 GB内存下，0.11的默认
+    # ram-reserve 会在加载末段触发 watchdog（见 _tensor_note）。显式0关闭它。
+    "ram_reserve_mib": 0,
     "resident_budget_gib": 0,
     "gpu_mode": "tensor",
     "peer_reserve_mib": 0,
@@ -101,14 +104,18 @@ def _fmt_free(vram_free_per_gpu_gib: list[float] | None) -> str:
 
 
 def _split_fallback_note(vram_free_per_gpu_gib: list[float] | None,
-                         engine_version: str | None) -> str:
+                         engine_version: str | None,
+                         ram_avail_gib: float | None = None) -> str:
     if engine_version and not engine_at_least(engine_version, (0, 11, 0)):
         why = f"当前引擎 {engine_version} 不支持 tensor"
-    elif vram_free_per_gpu_gib:
+    elif not tensor_vram_ok(vram_free_per_gpu_gib):
         why = (f"当前两卡空闲显存 {_fmt_free(vram_free_per_gpu_gib)}，低于 tensor 预设安全线"
                f"（每卡至少约 {TENSOR_MIN_FREE_GIB:.0f} GiB）")
+    elif ram_avail_gib is None or float(ram_avail_gib) < TENSOR_MIN_RAM_AVAIL_GIB:
+        why = (f"主机可用内存 {float(ram_avail_gib or 0):.1f} GiB，低于 tensor 加载暂存所需的"
+               f"约 {TENSOR_MIN_RAM_AVAIL_GIB:.0f} GiB（先把 amane 等大内存程序退出）")
     else:
-        why = "未取得两卡空闲显存"
+        why = "当前资源条件不满足 tensor 预设"
     return (
         f"双卡配置回退为 split：{why}。固定 GPU 0+1 按层拆分；KV nvfp4，上下文 262144，"
         "DFlash 2 草稿器，投机窗口跟随模型默认（Qwen4 为 8）；显存/内存预留 512/3072 MiB，"
@@ -120,7 +127,9 @@ def _tensor_note(vram_free_per_gpu_gib: list[float] | None) -> str:
     return (
         f"双卡配置使用 0.11 tensor：GPU 0+1，每层和每个专家对半切到两张卡，每张卡都常驻自己的半片专家；"
         f"当前每卡空闲 {_fmt_free(vram_free_per_gpu_gib)}。KV nvfp4，上下文 262144，DFlash 2，"
-        "投机窗口跟随模型默认（Qwen4 为 8）；显存/内存预留 512/3072 MiB，不使用 KV 落盘。"
+        "投机窗口跟随模型默认（Qwen4 为 8）；显存预留 512 MiB，RAM 预留显式设为 0，不使用 KV 落盘。"
+        "tensor加载会把整包权重临时读进主机RAM（约17.5 GiB）；这台32 GB机器必须关闭 amane 等大内存程序，"
+        "并让 ram-reserve-mib 显式=0（引擎会警告 RAM guard off）才能通过加载watchdog。"
         "tensor 不会把专家回退到内存或 SSD；若启动日志提示某张卡显存不足，请再释放显存或改用 split。"
     )
 
@@ -209,7 +218,9 @@ def suggest_multi(model_name: str, vram_per_gpu_gib: list[float], ram_gib: float
             return None
         ids = gpu_ids if gpu_ids and len(gpu_ids) == 2 else [0, 1]
         tensor = (engine_at_least(engine_version, (0, 11, 0))
-                  and tensor_vram_ok(vram_free_per_gpu_gib))
+                  and tensor_vram_ok(vram_free_per_gpu_gib)
+                  and ram_avail_gib is not None
+                  and float(ram_avail_gib) >= TENSOR_MIN_RAM_AVAIL_GIB)
         settings = dict(preset["settings"])
         settings.update(DUAL_TENSOR_OVERRIDES if tensor else DUAL_SPLIT_OVERRIDES)
         settings["gpu"] = ",".join(str(i) for i in ids)
@@ -228,7 +239,7 @@ def suggest_multi(model_name: str, vram_per_gpu_gib: list[float], ram_gib: float
             "label": f"Qwen4-35B-A3B · 双卡 {card_gib} GB × 2（split · 本机调优）",
             "settings": settings,
             "measured": {},
-            "note": _split_fallback_note(vram_free_per_gpu_gib, engine_version),
+            "note": _split_fallback_note(vram_free_per_gpu_gib, engine_version, ram_avail_gib),
             "mode": "split",
         }
     return None

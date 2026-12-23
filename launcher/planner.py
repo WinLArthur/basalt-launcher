@@ -13,6 +13,7 @@ from . import packinfo
 from . import telemetry
 
 GiB = 1024 ** 3
+TENSOR_LOAD_RAM_GIB = 18.0  # 0.11 tensor stages the whole pack in host RAM (~17.5 GiB measured)
 
 
 def _leftover_engines() -> int:
@@ -265,7 +266,8 @@ def plan(settings: dict, model_path: str, overrides: dict | None = None) -> dict
         available = [max(gpu_totals_gib[i] - other_used[i] / 1024 - vram_reserve / 1024, 0.0)
                      for i in range(n_gpu)]
         gaps = [max(0.0, half_need - a) for a in available]
-        fits = n_gpu == 2 and not any(g > 0.02 for g in gaps)
+        vram_fits = n_gpu == 2 and not any(g > 0.02 for g in gaps)
+        ram_fits = ram_avail >= TENSOR_LOAD_RAM_GIB
         cards = []
         for i, g in enumerate(sel_gpus):
             cards.append({
@@ -284,7 +286,7 @@ def plan(settings: dict, model_path: str, overrides: dict | None = None) -> dict
                 "message": f"当前只选了 {n_gpu} 张卡。tensor 会把每层和每个专家对半切到两张卡。",
                 "tips": ["勾选两张显存相近的显卡后重试；单卡请关闭多卡模式。"],
             }
-        elif not fits:
+        elif not vram_fits:
             per = "；".join(
                 f"GPU {int(sel_gpus[i].get('index', i))} 可用 {available[i]:.1f} GiB（差 {gaps[i]:.1f}）"
                 for i in range(n_gpu))
@@ -296,6 +298,18 @@ def plan(settings: dict, model_path: str, overrides: dict | None = None) -> dict
                 "tips": [
                     "关闭占用显存的其它程序（包括副卡），再重新点「双卡配置」；或把多卡模式改为 split / 用单卡配置",
                     f"每卡需要扣除预留后至少约 {half_need:.1f} GiB 可用；降低上下文只减少少量 KV，半片专家是硬门槛",
+                ],
+            }
+        elif not ram_fits:
+            verdict = {
+                "level": "fail",
+                "title": "tensor 加载时可用主机内存不足",
+                "message": (f"每卡显存足够，但 0.11 tensor加载会把整包权重临时读进主机RAM（约17.5 GiB）；"
+                            f"当前系统可用 {ram_avail:.1f} GiB，建议至少 {TENSOR_LOAD_RAM_GIB:.0f} GiB。"
+                            "引擎的RAM load watchdog还会受 ram-reserve 影响。"),
+                "tips": [
+                    "退出 amane 等大内存程序，或改用 split / 单卡配置",
+                    "tensor预设会显式把 ram-reserve-mib 设为0来关闭加载watchdog；仍须先留够主机RAM",
                 ],
             }
         else:
@@ -335,7 +349,9 @@ def plan(settings: dict, model_path: str, overrides: dict | None = None) -> dict
             },
             "tensor": {"need_gib": round(half_need, 2),
                        "available_gib": [round(a, 2) for a in available],
-                       "shortfall_gib": [round(g, 2) for g in gaps]},
+                       "shortfall_gib": [round(g, 2) for g in gaps],
+                       "ram_available_gib": round(ram_avail, 1),
+                       "ram_need_gib": TENSOR_LOAD_RAM_GIB},
             "tiers": [
                 {
                     "key": "gpu", "label": f"显卡 × {n_gpu}", "total_gib": round(vram_total, 1),

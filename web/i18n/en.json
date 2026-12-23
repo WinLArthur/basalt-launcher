@@ -795,5 +795,10 @@
   "0.11 tensor把每层、每个专家的行对半切分；无P2P时引擎自动经host memory交换": "0.11 tensor halves every layer and every expert row across the two cards; without P2P the engine exchanges over host memory",
   "固定权重 · 每卡一半": "Fixed weights · half per card",
   "专家 · 每卡一半（全部驻留显存）": "Experts · half per card (all resident in VRAM)",
-  "其它程序 / 预留 / tensor 运行时": "Other apps / reserve / tensor runtime"
+  "其它程序 / 预留 / tensor 运行时": "Other apps / reserve / tensor runtime",
+  "tensor 加载时可用主机内存不足": "tensor load is short of available host memory",
+  "每卡显存足够，但 0.11 tensor加载会把整包权重临时读进主机RAM（约17.5 GiB）；": "Each card has enough VRAM, but 0.11 tensor loading temporarily stages the whole pack in host RAM (~17.5 GiB);",
+  "引擎的RAM load watchdog还会受 ram-reserve 影响。": "The engine's RAM load watchdog also depends on ram-reserve.",
+  "退出 amane 等大内存程序，或改用 split / 单卡配置": "Exit large-RAM programs such as amane, or use split / the single-GPU preset",
+  "tensor预设会显式把 ram-reserve-mib 设为0来关闭加载watchdog；仍须先留够主机RAM": "The tensor preset explicitly sets ram-reserve-mib to 0 to turn off the load watchdog; host RAM must still be available first"
 }

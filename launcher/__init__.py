@@ -1,2 +1,2 @@
 """Basalt 启动器。"""
-__version__ = "0.3.4-dual.17"
+__version__ = "0.3.4-dual.18"

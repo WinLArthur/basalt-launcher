@@ -143,8 +143,11 @@ class EngineManager:
             engine["kv-disk"] = kv_disk
         if int(settings.get("vram_reserve_mib") or 0) > 0:
             engine["vram-reserve-mib"] = int(settings["vram_reserve_mib"])
-        if int(settings.get("ram_reserve_mib") or 0) > 0:
-            engine["ram-reserve-mib"] = int(settings["ram_reserve_mib"])
+        ram_reserve = max(0, int(settings.get("ram_reserve_mib") or 0))
+        # 0 matters for tensor: without the key 0.11 uses its default reserve and
+        # the load watchdog can reject the RAM staging on a 32 GB host.
+        if ram_reserve > 0 or gpu_mode == "tensor":
+            engine["ram-reserve-mib"] = ram_reserve
         if int(settings.get("checkpoint_pool_mib") or 0) > 0:
             engine["checkpoint-pool-mib"] = int(settings["checkpoint_pool_mib"])
         if multi_gpu and gpu_mode == "peer":

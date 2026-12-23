@@ -19,9 +19,9 @@ Since 0.3.0 the UI runs in a **WebView2 window**: no extra Edge instance, no bro
 
 ## Install
 
-Latest: **[v0.3.4-dual.17](https://github.com/WinLArthur/basalt-launcher/releases/tag/v0.3.4-dual.17)**
+Latest: **[v0.3.4-dual.18](https://github.com/WinLArthur/basalt-launcher/releases/tag/v0.3.4-dual.18)**
 
-1. Download `BasaltLauncher-v0.3.4-dual.17-windows-x64.zip`
+1. Download `BasaltLauncher-v0.3.4-dual.18-windows-x64.zip`
 2. Extract to a writable folder (avoid `C:\Program Files` unless running as admin)
 3. Run `BasaltLauncher\BasaltLauncher.exe`
 
@@ -75,7 +75,7 @@ Scans model folders for `.basalt` packs, imports them manually, sets the current
 - **Every launch parameter**: port, context, KV precision and residency, concurrency, vision, expert table I/O, speculative window, Drafter (auto / DFlash 2 / MTP / DMTP), expert cache, VRAM/RAM reserves, extra args, LAN
 - **0.9.0 options**: choose the Drafter or let the engine pick by model/GPU; set **Idle conversation offload (seconds)** and **Idle conversation cache (MiB)** to use 0.9.0's idle-conversation reclamation/parking and free VRAM and expert cache
 - **0.10.0 support**: the speculative window can follow the model default (Qwen4=8, Muse Glimmer 1.5=16) while preserving custom values from older settings. The footprint estimate handles the dense **Muse Glimmer 1.5 30B** (DFlash 2, nvfp4 KV, up to 1,048,576 context, split over up to 8 cards); multi-GPU options are no longer worded as two cards only.
-- **0.11.0 support**: a new **tensor** GPU mode splits every layer and every expert in half across two cards (exactly two sm_120 cards; each must hold its own half of the experts, with no spill to RAM or SSD). A new **KV disk directory** field exposes `--kv-disk` (INT8 KV only, `kv-resident≥20480`, one active conversation). The speculative window limit is now 64 (Qwen4 one card / one slot can try 32; the default stays the model default of 8). The footprint estimate understands tensor's per-card hard limit and no longer charges disk-backed KV to RAM.
+- **0.11.0 support**: a new **tensor** GPU mode splits every layer and every expert in half across two cards (exactly two sm_120 cards; each must hold its own half of the experts, with no spill to RAM or SSD). On a 32 GB host the tensor preset explicitly sets `ram-reserve-mib=0` (load watchdog off), because 0.11 first stages the whole pack (~17.5 GiB) in host RAM; exit amane and other large-RAM programs and leave about 18 GiB available first. A new **KV disk directory** field exposes `--kv-disk` (INT8 KV only, `kv-resident≥20480`, one active conversation). The speculative window limit is now 64 (Qwen4 one card / one slot can try 32; the default stays the model default of 8). The footprint estimate understands tensor's per-card hard limit and the host-RAM staging gate, and no longer charges disk-backed KV to RAM.
 - **Control**: start / stop / restart, API key, live console
 - **Recommended settings**: one click to fill a measured configuration. For Qwen4-35B-A3B there are also explicit **Single-GPU preset** and **Dual-GPU preset** buttons on this machine: single uses only GPU 0 and lets the engine keep the experts that do not fit in VRAM in system RAM; dual always uses GPU 0+1 and prefers 0.11 tensor when both cards have enough free VRAM, otherwise falls back to split and explains why; both are independent of the checkboxes. Parameters lock while the model runs
 - **Multi-GPU**: per-GPU selection with peer / split working modes, see below
@@ -86,7 +86,7 @@ Scans model folders for `.basalt` packs, imports them manually, sets the current
 - **Working mode**: `split` puts whole layers on each selected GPU — faster decoding, but slower cold prefill of brand-new very long prompts; `peer` lets cards beyond the main one share experts — expert rows travel over PCIe, with little gain when the peer sits on a slow link (e.g. PCIe x4)
 - **Second-GPU VRAM reserve**: raise it when the second GPU also drives a display or other apps (peer mode only)
 - **Resident-RAM expert cap**: limits the page-locked expert cache; lower it when RAM is tight
-- **Recommended settings**: dual-GPU recommendations follow the engine version and current free VRAM — 0.11 uses tensor when every card has at least 12 GiB free, otherwise the split preset rechecked for 0.11; both use DFlash 2 and follow the model's default speculative window. Qwen4-35B-A3B also has explicit **Single-GPU preset** and **Dual-GPU preset** buttons that select GPU 0 or GPU 0+1 respectively, regardless of the current checkboxes. If tensor does not fit, the footprint estimate fails before launch and names the shortfall on each card
+- **Recommended settings**: dual-GPU recommendations follow the engine version, current free VRAM and available host RAM — 0.11 uses tensor only when every card has at least 12 GiB free and about 18 GiB of host RAM is available (with ram_reserve=0); otherwise it uses the split preset rechecked for 0.11 and explains why. Both use DFlash 2 and follow the model's default speculative window. Qwen4-35B-A3B also has explicit **Single-GPU preset** and **Dual-GPU preset** buttons that select GPU 0 or GPU 0+1 respectively, regardless of the current checkboxes. If tensor is short of per-card VRAM or host staging RAM, the footprint estimate fails before launch and names the gate
 - The footprint estimate lists per-GPU weight / expert / budget splits; Overview and Monitor show separate load and memory rows and curves for each card
 
 ### Chat

@@ -1,6 +1,7 @@
 """Basalt 0.11 planner behaviour for tensor mode and --kv-disk (no real engine)."""
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -69,6 +70,15 @@ try:
     case("tensor plan labels the expert split",
          any("每卡一半" in part["label"] for part in fits["tiers"][0]["parts"]))
 
+    low_ram_snap = snapshot(1060)
+    low_ram_snap["memory"].update({"available": 17 * GiB, "used": 15 * GiB})
+    planner.telemetry.snapshot = lambda: low_ram_snap
+    low_ram = planner.plan(base, MODEL)
+    case("tensor plan fails when host RAM cannot stage the load",
+         low_ram["verdict"]["level"] == "fail" and "主机内存" in low_ram["verdict"]["title"],
+         low_ram["verdict"]["title"])
+    case("tensor plan exposes the RAM gate", low_ram.get("tensor", {}).get("ram_need_gib") == 18.0)
+
     # --kv-disk on one card: streamed INT8 KV must not be charged to RAM.
     planner.telemetry.snapshot = lambda: snapshot(1060)
     single = dict(base, gpu="0", gpu_mode="", kv="int8", kv_resident=20480,
@@ -85,6 +95,32 @@ try:
 finally:
     (planner.telemetry.snapshot, planner._engine_vram_mib, planner._engine_ram_gib,
      planner._engine_state, planner._leftover_engines) = orig
+
+# The generated engine config must carry an explicit 0 for tensor. Omitting the
+# key makes 0.11 fall back to its own RAM reserve (2048 MiB) and the load
+# watchdog then rejects tensor's temporary host staging on a 32 GB machine.
+import tempfile  # noqa: E402
+
+from launcher import engine as engine_mod  # noqa: E402
+from launcher import settings as cfg  # noqa: E402
+
+old_run_dir = cfg.RUN_DIR
+with tempfile.TemporaryDirectory(prefix="basalt-011-config-") as td:
+    cfg.RUN_DIR = Path(td)
+    try:
+        mgr = engine_mod.EngineManager()
+        ts = dict(base, gpu="0,1", gpu_mode="tensor", kv="nvfp4", ram_reserve_mib=0,
+                  drafter="dflash2", spec_auto=True, ple_io="direct", vision="dynamic")
+        built = json.loads(mgr.build_config(ts, MODEL).read_text(encoding="utf-8"))
+        case("build_config keeps tensor mode", built["models"][0].get("gpu-mode") == "tensor")
+        case("tensor config explicitly passes ram-reserve-mib 0",
+             "ram-reserve-mib" in built["engine"] and built["engine"]["ram-reserve-mib"] == 0,
+             str(built["engine"].get("ram-reserve-mib")))
+        split = dict(ts, gpu_mode="split", ram_reserve_mib=3072)
+        built_split = json.loads(mgr.build_config(split, MODEL).read_text(encoding="utf-8"))
+        case("split keeps 3072 MiB RAM reserve", built_split["engine"].get("ram-reserve-mib") == 3072)
+    finally:
+        cfg.RUN_DIR = old_run_dir
 
 if failures:
     print(f"{len(failures)} failed: {failures}")
