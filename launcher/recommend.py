@@ -41,9 +41,10 @@ PRESETS = [
 
 LOW_RAM_NOTE = "内存偏紧：n-gram 表改为按需读盘（ple-io direct），速度会略低，但不会被加载时的内存不足打断"
 
-# 本机（2×RTX 5070 Ti 16 GB，主卡 PCIe 5.0 x16、副卡 PCIe 4.0 x4，31.4 GB 内存）按 Basalt 0.10.0 复核：
-# split 下显式用 DFlash 2；投机窗口跟随模型默认（Qwen4 为 8，Muse Glimmer 为 16）。
-# 32 GB 主机把常驻专家预算限制在 2 GiB，给系统留余量。
+# 本机（2×RTX 5070 Ti 16 GB，31.4 GB 内存）按 Basalt 0.11.0 复核。
+# 0.11 tensor 要求每张卡各自常驻半片专家；本卡实测 262144 + NVFP4 KV 每卡约需 12 GiB 空闲显存。
+# 其它程序占住副卡时不能硬上 tensor，回退 split 并在返回的 note 里说明原因。
+TENSOR_MIN_FREE_GIB = 12.0
 DUAL_SPLIT_OVERRIDES = {
     "vram_reserve_mib": 512,
     "ram_reserve_mib": 3072,
@@ -52,15 +53,80 @@ DUAL_SPLIT_OVERRIDES = {
     "peer_reserve_mib": 0,
     "spec": 8,
     "drafter": "dflash2",
+    "kv_disk": "",
+    "conversation_idle_seconds": 0,
+    "conversation_cache_mib": 0,
 }
-DUAL_NOTE = (
-    "双卡 split（按 Basalt 0.10.0 复核）：两张 RTX 5070 Ti 按层拆分，草稿器用 DFlash 2，"
-    "投机窗口跟随模型默认（Qwen4 为 8）；常驻专家预算 2 GiB。0.10.0 修复了 Qwen4 图片借用专家槽位后的"
-    "映射文件缓存回填，也改善了长提示与图片的显存预留。若经常一次读入很长的冷文档，改勾单卡 GPU0 会更快。"
-)
+
+DUAL_TENSOR_OVERRIDES = {
+    "kv": "nvfp4",
+    "kv_resident": 0,
+    "kv_disk": "",
+    "max_context": 262144,
+    "max_running": 1,
+    "ple_io": "direct",
+    "vram_reserve_mib": 512,
+    "ram_reserve_mib": 3072,
+    "resident_budget_gib": 0,
+    "gpu_mode": "tensor",
+    "peer_reserve_mib": 0,
+    "spec": 8,
+    "spec_auto": True,
+    "drafter": "dflash2",
+    "vision": "dynamic",
+    "expert_cache": "auto",
+    "conversation_idle_seconds": 0,
+    "conversation_cache_mib": 0,
+}
+
+
+def engine_at_least(version: str | None, wanted: tuple[int, int, int]) -> bool:
+    """True when a ``basalt --version`` style string is at least ``wanted``."""
+    import re
+    match = re.search(r"(\d+)\.(\d+)\.(\d+)", str(version or ""))
+    return bool(match and tuple(int(x) for x in match.groups()) >= wanted)
+
+
+def tensor_vram_ok(vram_free_per_gpu_gib: list[float] | None) -> bool:
+    """Both cards must have room for their half-experts plus tensor buffers."""
+    return bool(vram_free_per_gpu_gib and len(vram_free_per_gpu_gib) >= 2
+                and all(float(v) >= TENSOR_MIN_FREE_GIB
+                        for v in vram_free_per_gpu_gib[:2]))
+
+
+def _fmt_free(vram_free_per_gpu_gib: list[float] | None) -> str:
+    if not vram_free_per_gpu_gib:
+        return "未知"
+    return " / ".join(f"{float(v):.1f}" for v in vram_free_per_gpu_gib[:2]) + " GiB"
+
+
+def _split_fallback_note(vram_free_per_gpu_gib: list[float] | None,
+                         engine_version: str | None) -> str:
+    if engine_version and not engine_at_least(engine_version, (0, 11, 0)):
+        why = f"当前引擎 {engine_version} 不支持 tensor"
+    elif vram_free_per_gpu_gib:
+        why = (f"当前两卡空闲显存 {_fmt_free(vram_free_per_gpu_gib)}，低于 tensor 预设安全线"
+               f"（每卡至少约 {TENSOR_MIN_FREE_GIB:.0f} GiB）")
+    else:
+        why = "未取得两卡空闲显存"
+    return (
+        f"双卡配置回退为 split：{why}。固定 GPU 0+1 按层拆分；KV nvfp4，上下文 262144，"
+        "DFlash 2 草稿器，投机窗口跟随模型默认（Qwen4 为 8）；显存/内存预留 512/3072 MiB，"
+        "常驻内存专家上限 2 GiB。关闭占用显存（包括副卡）的其它程序后，重新点「双卡配置」可切到 tensor。"
+    )
+
+
+def _tensor_note(vram_free_per_gpu_gib: list[float] | None) -> str:
+    return (
+        f"双卡配置使用 0.11 tensor：GPU 0+1，每层和每个专家对半切到两张卡，每张卡都常驻自己的半片专家；"
+        f"当前每卡空闲 {_fmt_free(vram_free_per_gpu_gib)}。KV nvfp4，上下文 262144，DFlash 2，"
+        "投机窗口跟随模型默认（Qwen4 为 8）；显存/内存预留 512/3072 MiB，不使用 KV 落盘。"
+        "tensor 不会把专家回退到内存或 SSD；若启动日志提示某张卡显存不足，请再释放显存或改用 split。"
+    )
+
 
 # 本机两个显式预设：单卡只用主卡，让放不下的 Qwen4 专家走引擎的 RAM 专家层；
-# 双卡固定 split，给 32 GB 主机留出系统内存。两个预设都显式写全启动参数，
+# 双卡在0.11优先 tensor（每卡需足够空闲显存），否则回退 split。两个预设都显式写全启动参数，
 # 不再依赖按下按钮时表单里碰巧勾选了哪几张卡。
 SINGLE_LOCAL_OVERRIDES = {
     "gpu_mode": "",
@@ -71,26 +137,16 @@ SINGLE_LOCAL_OVERRIDES = {
     "spec": 8,
     "spec_auto": True,
     "drafter": "dflash2",
+    "kv_disk": "",
     "conversation_idle_seconds": 0,
     "conversation_cache_mib": 0,
 }
 
 SINGLE_NOTE = (
-    "本机单卡配置：仅使用 GPU 0，关闭多卡模式。16 GB 卡放不下的专家交给引擎的 RAM 专家层，"
+    "本机单卡配置（0.11复测）：仅使用 GPU 0，关闭多卡模式。16 GB 卡放不下的专家交给引擎的 RAM 专家层，"
     "常驻专家预算留自动（0），RAM 预留 3072 MiB；KV 用 nvfp4，上下文 262144，"
-    "DFlash 2 草稿器，投机窗口跟随模型默认（Qwen4 为 8）。"
-)
-
-LOCAL_DUAL_OVERRIDES = {
-    **DUAL_SPLIT_OVERRIDES,
-    "conversation_idle_seconds": 0,
-    "conversation_cache_mib": 0,
-}
-
-LOCAL_DUAL_NOTE = (
-    "本机双卡配置：GPU 0 + GPU 1，split 按层拆分；KV 用 nvfp4，上下文 262144，"
-    "DFlash 2 草稿器，投机窗口跟随模型默认（Qwen4 为 8）；显存/内存预留 512/3072 MiB，"
-    "常驻内存专家上限 2 GiB。适合两张 16 GB 卡和 32 GB 主机内存。"
+    "DFlash 2 草稿器，投机窗口跟随模型默认（Qwen4 为 8）。短请求实测 NVFP4 KV 仍快于 KV 落盘；"
+    "若要把长上下文的流式 KV 放盘，请手动设 KV=int8、KV 驻留显存≥20480，并填写下方 KV 落盘目录。"
 )
 
 
@@ -131,8 +187,15 @@ def model_display_name(model_path: str) -> str:
 
 
 def suggest_multi(model_name: str, vram_per_gpu_gib: list[float], ram_gib: float,
-                  ram_avail_gib: float | None = None, gpu_ids: list[int] | None = None) -> dict | None:
-    """双卡推荐：仅匹配「两张卡各自都符合单卡预设档位」的情况，返回本机实测的 split 预设。"""
+                  ram_avail_gib: float | None = None, gpu_ids: list[int] | None = None,
+                  *, vram_free_per_gpu_gib: list[float] | None = None,
+                  engine_version: str | None = None) -> dict | None:
+    """双卡推荐：0.11 空闲显存足够时用 tensor，否则回退 split。
+
+    ``vram_free_per_gpu_gib`` 是按下推荐前 telemetry 的每卡空闲显存。不传时只能给出
+    保守的 split。（为避免把在别的程序占着显存时误推向 tensor。）``engine_version`` 用来
+    拒绝在0.10上推荐 tensor。
+    """
     if len(vram_per_gpu_gib) != 2:
         return None
     name = (model_name or "").lower()
@@ -144,24 +207,38 @@ def suggest_multi(model_name: str, vram_per_gpu_gib: list[float], ram_gib: float
             continue
         if ram_gib < preset["min_ram_gib"]:
             return None
-        settings = dict(preset["settings"])
-        settings.update(DUAL_SPLIT_OVERRIDES)
         ids = gpu_ids if gpu_ids and len(gpu_ids) == 2 else [0, 1]
+        tensor = (engine_at_least(engine_version, (0, 11, 0))
+                  and tensor_vram_ok(vram_free_per_gpu_gib))
+        settings = dict(preset["settings"])
+        settings.update(DUAL_TENSOR_OVERRIDES if tensor else DUAL_SPLIT_OVERRIDES)
         settings["gpu"] = ",".join(str(i) for i in ids)
         card_gib = round(sum(vram_per_gpu_gib) / 2)
+        if tensor:
+            return {
+                "id": preset["id"] + "-dual-tensor-tuned",
+                "label": f"Qwen4-35B-A3B · 双卡 {card_gib} GB × 2（tensor · 0.11）",
+                "settings": settings,
+                "measured": {},
+                "note": _tensor_note(vram_free_per_gpu_gib),
+                "mode": "tensor",
+            }
         return {
             "id": preset["id"] + "-dual-split-tuned",
             "label": f"Qwen4-35B-A3B · 双卡 {card_gib} GB × 2（split · 本机调优）",
             "settings": settings,
             "measured": {},
-            "note": DUAL_NOTE,
+            "note": _split_fallback_note(vram_free_per_gpu_gib, engine_version),
+            "mode": "split",
         }
     return None
 
 
 def local_profile(model_name: str, profile: str, vram_per_gpu_gib: list[float],
                   ram_gib: float, ram_avail_gib: float | None = None,
-                  gpu_ids: list[int] | None = None) -> dict | None:
+                  gpu_ids: list[int] | None = None, *,
+                  vram_free_per_gpu_gib: list[float] | None = None,
+                  engine_version: str | None = None) -> dict | None:
     """Return one of the explicit local-machine presets for Qwen4-35B-A3B.
 
     ``profile`` is "single" or "dual". ``gpu_ids`` are the GPU indices the API
@@ -190,17 +267,19 @@ def local_profile(model_name: str, profile: str, vram_per_gpu_gib: list[float],
         if len(vram_per_gpu_gib) < 2 or len(ids) < 2:
             return None
         ids = ids[:2]
-        base = suggest_multi(model_name, vram_per_gpu_gib[:2], ram_gib, ram_avail_gib, ids)
+        base = suggest_multi(model_name, vram_per_gpu_gib[:2], ram_gib, ram_avail_gib, ids,
+                             vram_free_per_gpu_gib=vram_free_per_gpu_gib,
+                             engine_version=engine_version)
         if base is None:
             return None
         settings = dict(base["settings"])
-        settings.update(LOCAL_DUAL_OVERRIDES)
         settings["gpu"] = ",".join(str(i) for i in ids)
         return {
             "id": base["id"] + "-local-dual",
             "label": "双卡配置",
             "settings": settings,
             "measured": {},
-            "note": LOCAL_DUAL_NOTE,
+            "note": base["note"],
+            "mode": base.get("mode", "split"),
         }
     return None

@@ -123,7 +123,7 @@ class EngineManager:
         multi_gpu = gpu.lower() == "all" or len(gpu_parts) > 1
         gpu_mode = str(settings.get("gpu_mode") or "").strip().lower()
         if multi_gpu:
-            if gpu_mode not in ("peer", "split", "pool"):
+            if gpu_mode not in ("peer", "split", "tensor", "pool"):
                 gpu_mode = "peer"
             entry["gpu-mode"] = gpu_mode
         kv = settings.get("kv") or "fp16"
@@ -138,6 +138,9 @@ class EngineManager:
             engine["resident-budget-gib"] = int(settings["resident_budget_gib"])
         if int(settings.get("kv_resident") or 0) > 0:
             engine["kv-resident"] = int(settings["kv_resident"])
+        kv_disk = str(settings.get("kv_disk") or "").strip()
+        if kv_disk:
+            engine["kv-disk"] = kv_disk
         if int(settings.get("vram_reserve_mib") or 0) > 0:
             engine["vram-reserve-mib"] = int(settings["vram_reserve_mib"])
         if int(settings.get("ram_reserve_mib") or 0) > 0:

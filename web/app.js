@@ -678,7 +678,7 @@
     "#run-model", "#run-port", "#run-ctx", "#run-kv", "#run-running", "#run-vision",
     "#run-ple", "#run-spec", "#run-spec-auto", "#run-drafter", "#run-conv-idle", "#run-conv-cache",
     "#run-cache", "#run-vram", "#run-ram", "#run-extra", "#run-lan",
-    "#run-kvres", "#run-gpu-mode", "#run-peer-reserve", "#run-resident",
+    "#run-kvres", "#run-kvdisk", "#run-gpu-mode", "#run-peer-reserve", "#run-resident",
   ];
   const BUSY_PHASES = ["starting", "ready", "loaded", "stopping", "external"];
 
@@ -746,6 +746,7 @@
     const sel = $("#run-gpu-mode");
     if (sel) {
       if (!multi) sel.value = "";
+      else if (sel.value === "tensor" && selectedGpuIds().length !== 2) sel.value = "peer";
       else if (!sel.value) sel.value = "peer";
       sel.disabled = locked || !multi;
     }
@@ -810,6 +811,7 @@
     $("#run-ctx-note").textContent = ctxNote($("#run-ctx").value);
     $("#run-kv").value = s.kv || "int8";
     $("#run-kvres").value = s.kv_resident || 0;
+    $("#run-kvdisk").value = s.kv_disk || "";
     $("#run-running").value = s.max_running ?? 1;
     $("#run-vision").value = s.vision || "dynamic";
     $("#run-ple").value = s.ple_io || "direct";
@@ -842,6 +844,7 @@
       kv: $("#run-kv").value,
       max_running: Number($("#run-running").value) || 1,
       kv_resident: Number($("#run-kvres").value) || 0,
+      kv_disk: ($("#run-kvdisk").value || "").trim(),
       vision: $("#run-vision").value,
       ple_io: $("#run-ple").value,
       vram_reserve_mib: Number($("#run-vram").value) || 700,
@@ -1138,6 +1141,7 @@
       kv: $("#run-kv").value || "int8",
       max_running: Number($("#run-running").value) || 1,
       kv_resident: Number($("#run-kvres").value) || 0,
+      kv_disk: ($("#run-kvdisk").value || "").trim(),
       vram_reserve_mib: Number($("#run-vram").value) || 700,
       ram_reserve_mib: Number($("#run-ram").value) || 2048,
       expert_cache: ($("#run-cache").value || "").trim() || "auto",
@@ -2751,7 +2755,7 @@
     // 启动参数：改动即自动保存，并顺带刷新占用预估
     ["#run-port", "#run-ctx", "#run-kv", "#run-running", "#run-vision", "#run-ple",
      "#run-spec", "#run-drafter", "#run-conv-idle", "#run-conv-cache",
-     "#run-vram", "#run-ram", "#run-cache", "#run-extra",
+     "#run-vram", "#run-ram", "#run-cache", "#run-extra", "#run-kvdisk",
      "#run-peer-reserve", "#run-resident"]
       .forEach((sel) => {
         on(sel, "input", schedulePlan);
@@ -2857,6 +2861,7 @@
       const rec = res.preset.settings;
       $("#run-kv").value = rec.kv;
       $("#run-kvres").value = rec.kv_resident ?? 0;
+      $("#run-kvdisk").value = rec.kv_disk || "";
       $("#run-ple").value = rec.ple_io;
       $("#run-running").value = rec.max_running;
       if ($("#run-vision")) $("#run-vision").value = rec.vision || "dynamic";

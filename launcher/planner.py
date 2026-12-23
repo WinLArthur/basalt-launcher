@@ -193,10 +193,14 @@ def plan(settings: dict, model_path: str, overrides: dict | None = None) -> dict
     per_expert_gib = (info["experts_gib"] / n_experts) if not dense else 0.0
     fixed_gib = float(info["fixed_gib"])
     kv_resident = int(pick("kv_resident", settings.get("kv_resident") or 0))
+    kv_disk = str(pick("kv_disk", settings.get("kv_disk") or "")).strip()
     kv_total = packinfo.kv_gib(arch, ctx, kv_type)
     resident_cells = min(max(kv_resident, 0), ctx) if kv_resident else 0
     kv_vram = packinfo.kv_gib(arch, resident_cells, kv_type) if resident_cells else kv_total
     kv_ram = max(kv_total - kv_vram, 0.0)
+    kv_disk_active = bool(kv_disk) and kv_type == "int8" and kv_resident >= 20480
+    if kv_disk_active:
+        kv_ram = 0.0  # 0.11: the streamed INT8 KV sits on disk, not in pinned RAM
 
     snap = telemetry.snapshot()
     all_gpus = snap.get("gpus") or []
@@ -248,6 +252,119 @@ def plan(settings: dict, model_path: str, overrides: dict | None = None) -> dict
     ram_budget = max(ram_avail - ram_reserve / 1024 - 1.0 - kv_ram, 0)     # 1 GiB 给锁页拷贝/文件缓存
     if resident_budget_gib > 0:
         ram_budget = min(ram_budget, float(resident_budget_gib))
+
+    if gpu_mode == "tensor" and str(arch.get("arch") or "") == "qwen4exp":
+        # tensor is a hard per-card fit: every card holds half of every layer and
+        # half of every expert.  Unlike split it cannot move leftovers to RAM
+        # or SSD.  The 0.65 GiB is the per-card runtime/tensor scratch budget
+        # measured against the engine's own refusal messages.
+        tensor_runtime_gib = 0.65
+        other_used = ([700] * n_gpu if same_model else
+                      [max(int(g.get("vram_used_mib") or 0), 700) for g in sel_gpus])
+        half_need = (fixed_gib + float(info.get("experts_gib") or 0.0) + kv_vram) / 2 + tensor_runtime_gib
+        available = [max(gpu_totals_gib[i] - other_used[i] / 1024 - vram_reserve / 1024, 0.0)
+                     for i in range(n_gpu)]
+        gaps = [max(0.0, half_need - a) for a in available]
+        fits = n_gpu == 2 and not any(g > 0.02 for g in gaps)
+        cards = []
+        for i, g in enumerate(sel_gpus):
+            cards.append({
+                "index": int(g.get("index", i)),
+                "name": str(g.get("name") or "GPU"),
+                "role": "tensor",
+                "role_label": "tensor · 半片",
+                "total_gib": round(gpu_totals_gib[i], 1),
+                "used_gib": round(half_need, 2),
+                "experts": n_experts,
+            })
+        if n_gpu != 2:
+            verdict = {
+                "level": "fail",
+                "title": "tensor 需要恰好两张显卡",
+                "message": f"当前只选了 {n_gpu} 张卡。tensor 会把每层和每个专家对半切到两张卡。",
+                "tips": ["勾选两张显存相近的显卡后重试；单卡请关闭多卡模式。"],
+            }
+        elif not fits:
+            per = "；".join(
+                f"GPU {int(sel_gpus[i].get('index', i))} 可用 {available[i]:.1f} GiB（差 {gaps[i]:.1f}）"
+                for i in range(n_gpu))
+            verdict = {
+                "level": "fail",
+                "title": "tensor 模式显存不足：每张卡都要装下自己的半片",
+                "message": (f"估算每卡需 {half_need:.1f} GiB（半量固定权重+半量专家+KV+运行时）。{per}。"
+                            "tensor 不会把放不下的专家退到内存或 SSD。"),
+                "tips": [
+                    "关闭占用显存的其它程序（包括副卡），再重新点「双卡配置」；或把多卡模式改为 split / 用单卡配置",
+                    f"每卡需要扣除预留后至少约 {half_need:.1f} GiB 可用；降低上下文只减少少量 KV，半片专家是硬门槛",
+                ],
+            }
+        else:
+            verdict = {
+                "level": "ok",
+                "title": "两张卡都能装下 tensor 的半片",
+                "message": (f"估算每卡需 {half_need:.1f} GiB，扣预留后可用："
+                            + "；".join(f"GPU {int(sel_gpus[i].get('index', i))} {available[i]:.1f} GiB"
+                                       for i in range(n_gpu))
+                            + "。实际占用以引擎启动日志为准。"),
+                "tips": ["0.11 tensor把每层、每个专家的行对半切分；无P2P时引擎自动经host memory交换"],
+            }
+        gpu_used = half_need * n_gpu
+        return {
+            "ok": True,
+            "cards": cards,
+            "model": {
+                "path": info["path"], "name": info["name"], "size_gib": info["size_gib"],
+                "fixed_gib": round(fixed_gib, 2), "experts_gib": round(info["experts_gib"], 2),
+                "expert_count": n_experts, "per_expert_mib": round(per_expert_gib * 1024, 1),
+                "layers": arch.get("layers"), "attention_layers": arch.get("attention_layers"),
+                "ple_gib": round(info["file_gib"], 2),
+                "expert_format": info["meta"].get("expert_format", ""),
+            },
+            "knobs": {
+                "ctx": ctx, "kv": kv_type, "max_running": max_running,
+                "vram_reserve_mib": vram_reserve, "ram_reserve_mib": ram_reserve,
+                "expert_cache": str(expert_cache_raw), "kv_resident": kv_resident,
+                "kv_disk": kv_disk, "gpu": gpu_spec, "gpu_mode": gpu_mode,
+                "peer_reserve_mib": peer_reserve, "resident_budget_gib": resident_budget_gib,
+            },
+            "hw": {
+                "vram_total_mib": vram_total_mib, "vram_other_mib": sum(other_used),
+                "gpu_count": n_gpu, "gpu_mode": gpu_mode, "ram_total_gib": round(ram["total"] / GiB, 1),
+                "ram_available_gib": round(ram_avail, 1), "engine_running": running,
+                "engine_model_match": same_model,
+            },
+            "tensor": {"need_gib": round(half_need, 2),
+                       "available_gib": [round(a, 2) for a in available],
+                       "shortfall_gib": [round(g, 2) for g in gaps]},
+            "tiers": [
+                {
+                    "key": "gpu", "label": f"显卡 × {n_gpu}", "total_gib": round(vram_total, 1),
+                    "used_gib": round(gpu_used, 2),
+                    "parts": [
+                        {"label": "固定权重 · 每卡一半", "gib": round(fixed_gib, 2)},
+                        {"label": "专家 · 每卡一半（全部驻留显存）", "gib": round(float(info["experts_gib"]), 2)},
+                        {"label": f"KV（{kv_type} · {ctx:,} ctx）", "gib": round(kv_vram, 3)},
+                        {"label": "其它程序 / 预留 / tensor 运行时",
+                         "gib": round(sum(other_used) / 1024 + n_gpu * (tensor_runtime_gib + vram_reserve / 1024), 2)},
+                    ],
+                },
+                {
+                    "key": "ram", "label": "内存", "total_gib": round(ram["total"] / GiB, 1),
+                    "used_gib": round(ram_reserve / 1024, 2),
+                    "parts": [
+                        {"label": "系统预留", "gib": round(ram_reserve / 1024, 2)},
+                        {"label": "其它程序",
+                         "gib": round(max((ram["total"] - ram["available"]) / GiB - engine_ram_gib, 0), 2)},
+                    ],
+                },
+                {
+                    "key": "disk", "label": "硬盘 · 按需读取", "total_gib": info["size_gib"],
+                    "used_gib": round(info["file_gib"], 2),
+                    "parts": [{"label": "n-gram 表（PLE，流式读）", "gib": round(info["file_gib"], 2)}],
+                },
+            ],
+            "verdict": verdict,
+        }
 
     if dense:
         # Basalt 0.10 adds dense models (Muse Glimmer 1.5): there is no expert
@@ -323,6 +440,7 @@ def plan(settings: dict, model_path: str, overrides: dict | None = None) -> dict
                 "ram_reserve_mib": ram_reserve,
                 "expert_cache": str(expert_cache_raw),
                 "kv_resident": kv_resident,
+                "kv_disk": kv_disk,
                 "gpu": gpu_spec,
                 "gpu_mode": gpu_mode,
                 "peer_reserve_mib": peer_reserve,
@@ -498,6 +616,7 @@ def plan(settings: dict, model_path: str, overrides: dict | None = None) -> dict
             "ram_reserve_mib": ram_reserve,
             "expert_cache": str(expert_cache_raw),
             "kv_resident": kv_resident,
+            "kv_disk": kv_disk,
             "gpu": gpu_spec,
             "gpu_mode": gpu_mode,
             "peer_reserve_mib": peer_reserve,

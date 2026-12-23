@@ -513,7 +513,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             overrides = {}
             for key in ("ctx", "kv", "max_running", "vram_reserve_mib", "ram_reserve_mib",
-                        "resident_budget_gib", "expert_cache", "kv_resident",
+                        "resident_budget_gib", "expert_cache", "kv_resident", "kv_disk",
                         "gpu", "gpu_mode", "peer_reserve_mib"):
                 value = query.get(key, [None])[0]
                 if value not in (None, ""):
@@ -550,18 +550,27 @@ class Handler(BaseHTTPRequestHandler):
             if not chosen and gpus:
                 chosen = [gpus[0]]
             per_gpu_gib = [(g.get("vram_total_mib") or 0) / 1024 for g in chosen]
+            free_per_gpu_gib = [
+                max(0.0, (g.get("vram_total_mib") or 0) - (g.get("vram_used_mib") or 0)) / 1024
+                for g in chosen
+            ]
             gpu_ids = [int(g.get("index", i)) for i, g in enumerate(chosen)]
             mem = hw.get("memory") or {}
             ram_gib = mem.get("total", 0) / 1024 ** 3
             ram_avail_gib = mem.get("available", 0) / 1024 ** 3
             info = mod.file_info(Path(model)) if Path(model).exists() else {}
             name = info.get("name") or Path(model).stem
+            engine_ver = engine_version(settings)
             if profile in ("single", "dual"):
                 preset = recommend.local_profile(name, profile, per_gpu_gib, ram_gib,
-                                                 ram_avail_gib, gpu_ids)
+                                                 ram_avail_gib, gpu_ids,
+                                                 vram_free_per_gpu_gib=free_per_gpu_gib,
+                                                 engine_version=engine_ver)
             elif len(chosen) >= 2:
                 preset = recommend.suggest_multi(name, per_gpu_gib, ram_gib,
-                                                 ram_avail_gib, gpu_ids)
+                                                 ram_avail_gib, gpu_ids,
+                                                 vram_free_per_gpu_gib=free_per_gpu_gib,
+                                                 engine_version=engine_ver)
             else:
                 preset = recommend.suggest(name, per_gpu_gib[0] if per_gpu_gib else 0,
                                            ram_gib, ram_avail_gib)
@@ -569,6 +578,7 @@ class Handler(BaseHTTPRequestHandler):
                         "profile": profile or None,
                         "hw": {"vram_gib": round(sum(per_gpu_gib), 1),
                                "vram_per_gpu_gib": [round(v, 1) for v in per_gpu_gib],
+                               "vram_free_per_gpu_gib": [round(v, 1) for v in free_per_gpu_gib],
                                "gpu_count": len(chosen), "gpu_ids": gpu_ids,
                                "ram_gib": round(ram_gib, 1),
                                "ram_avail_gib": round(ram_avail_gib, 1)}})

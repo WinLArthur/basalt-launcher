@@ -40,6 +40,7 @@ DEFAULTS = {
     "api_key": "",
     "kv": "int8",
     "kv_resident": 0,
+    "kv_disk": "",
     "max_context": 131072,
     "max_running": 1,
     "vision": "dynamic",
@@ -81,7 +82,7 @@ DEFAULTS = {
 }
 
 WINDOW_MODES = ("webview", "edge", "browser", "none")
-GPU_MODES = ("peer", "split", "pool")
+GPU_MODES = ("peer", "split", "tensor", "pool")
 
 
 def _normalize_float_opacity(value) -> float:
@@ -346,6 +347,7 @@ def load() -> dict:
     merged["float_opacity"] = _normalize_float_opacity(merged.get("float_opacity"))
     merged["float_style"] = _normalize_float_style(merged.get("float_style"))
     merged["drafter"] = _normalize_drafter(merged.get("drafter"))
+    merged["kv_disk"] = str(merged.get("kv_disk") or "").strip()
     merged["conversation_idle_seconds"] = _non_negative_int(merged.get("conversation_idle_seconds"))
     merged["conversation_cache_mib"] = _non_negative_int(merged.get("conversation_cache_mib"))
     return merged
@@ -372,6 +374,7 @@ def save(settings: dict) -> dict:
     else:
         merged["spec_auto"] = _bool_value(merged.get("spec_auto"))
     merged["drafter"] = _normalize_drafter(merged.get("drafter"))
+    merged["kv_disk"] = str(merged.get("kv_disk") or "").strip()
     merged["conversation_idle_seconds"] = _non_negative_int(merged.get("conversation_idle_seconds"))
     merged["conversation_cache_mib"] = _non_negative_int(merged.get("conversation_cache_mib"))
     _write_json(SETTINGS_FILE, merged)
