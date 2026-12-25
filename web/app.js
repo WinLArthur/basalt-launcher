@@ -35,6 +35,14 @@
     return el;
   }
 
+  /** Read a numeric input without swallowing a legitimate zero. */
+  function numOr(selector, fallback) {
+    const el = $(selector);
+    if (!el || el.value === "") return fallback;
+    const n = Number(el.value);
+    return Number.isFinite(n) ? n : fallback;
+  }
+
   /** 复制文本：Clipboard API → execCommand → 选中后提示手动复制 */
   async function copyText(text, okMessage, sourceEl) {
     const msg = okMessage || "已复制";
@@ -931,8 +939,8 @@
       prefill: $("#run-prefill").value || "",
       vision: $("#run-vision").value,
       ple_io: $("#run-ple").value,
-      vram_reserve_mib: Number($("#run-vram").value) || 700,
-      ram_reserve_mib: Number($("#run-ram").value) || 2048,
+      vram_reserve_mib: numOr("#run-vram", 700),
+      ram_reserve_mib: numOr("#run-ram", 2048),
       expert_cache: ($("#run-cache").value || "").trim() || "auto",
       spec: Number($("#run-spec").value) || 0,
       spec_auto: $("#run-spec-auto").checked,
@@ -1231,8 +1239,8 @@
       kv_resident: Number($("#run-kvres").value) || 0,
       kv_disk: ($("#run-kvdisk").value || "").trim(),
       prefill: $("#run-prefill").value || "",
-      vram_reserve_mib: Number($("#run-vram").value) || 700,
-      ram_reserve_mib: Number($("#run-ram").value) || 2048,
+      vram_reserve_mib: numOr("#run-vram", 700),
+      ram_reserve_mib: numOr("#run-ram", 2048),
       expert_cache: ($("#run-cache").value || "").trim() || "auto",
       gpu: gpuIds.join(",") || "0",
       gpu_mode: multiGpu ? ($("#run-gpu-mode").value || "peer") : "",
