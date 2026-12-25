@@ -2994,55 +2994,6 @@
       }
       await applyWeb();
     });
-    async function applyRecommendation(profile) {
-      const model = $("#run-model").value || (store.settings || {}).last_model || "";
-      if (!model) { toast("先选一个模型", true); return; }
-      const gpuIds = selectedGpuIds();
-      let url = "/api/recommend?model=" + encodeURIComponent(model);
-      if (profile) url += "&profile=" + encodeURIComponent(profile);
-      else url += "&gpu=" + encodeURIComponent(gpuIds.join(",") || "0");
-      const res = await api(url);
-      if (!res.ok || !res.preset) {
-        const gpuCount = ((store.hw || {}).gpus || []).length;
-        toast(profile === "dual" && gpuCount < 2 ? "需要两张 NVIDIA 显卡才能使用双卡配置" : "这个模型还没有推荐参数", true);
-        return;
-      }
-      const rec = res.preset.settings;
-      $("#run-kv").value = rec.kv;
-      $("#run-kvres").value = rec.kv_resident ?? 0;
-      $("#run-kvdisk").value = rec.kv_disk || "";
-      $("#run-prefill").value = rec.prefill || "";
-      $("#run-ple").value = rec.ple_io;
-      $("#run-running").value = rec.max_running;
-      if ($("#run-vision")) $("#run-vision").value = rec.vision || "dynamic";
-      if (rec.max_context) $("#run-ctx").value = String(rec.max_context);
-      $("#run-vram").value = rec.vram_reserve_mib;
-      $("#run-ram").value = rec.ram_reserve_mib;
-      $("#run-spec").value = rec.spec;
-      $("#run-spec-auto").checked = rec.spec_auto !== false;
-      syncSpecAuto();
-      $("#run-drafter").value = rec.drafter || "auto";
-      $("#run-conv-idle").value = rec.conversation_idle_seconds ?? 0;
-      $("#run-conv-cache").value = rec.conversation_cache_mib ?? 0;
-      $("#run-cache").value = rec.expert_cache || "auto";
-      if (rec.gpu) setGpuPicker(rec.gpu);
-      $("#run-gpu-mode").value = rec.gpu_mode || "";
-      $("#run-peer-reserve").value = rec.peer_reserve_mib ?? 0;
-      $("#run-resident").value = rec.resident_budget_gib ?? 0;
-      syncGpuMode();
-      const note = $("#run-rec-note");
-      if (note) { note.hidden = false; note.textContent = res.preset.label + "：" + res.preset.note; }
-      if (engineBusy()) {
-        toast("参数已填入；停止引擎后点「保存并启动」生效");
-        return;
-      }
-      await saveRunNow();
-      toast(profile === "single" ? "已应用单卡配置" : profile === "dual" ? "已应用双卡配置" : "已应用推荐参数");
-    }
-    on("#run-recommend", "click", () => applyRecommendation(""));
-    on("#run-preset-single", "click", () => applyRecommendation("single"));
-    on("#run-preset-dual", "click", () => applyRecommendation("dual"));
-
     on("#run-key-gen", "click", async () => {
       const res = await api("/api/settings/key", {});
       if (res.ok) {
