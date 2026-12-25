@@ -336,6 +336,16 @@
             <div class="field-note run-lock" id="run-lock-note" hidden>模型正在运行，参数已锁定；点「停止」之后才能修改。</div>
             <div class="form">
               <label class="field">
+                <span>配置方案（按模型分开保存）</span>
+                <div class="profile-controls">
+                  <select id="run-profile"></select>
+                  <button class="btn small" type="button" id="run-profile-save">保存当前</button>
+                  <button class="btn small" type="button" id="run-profile-new">另存为…</button>
+                  <button class="btn small ghost" type="button" id="run-profile-delete">删除</button>
+                </div>
+                <span class="field-note" id="run-profile-note">切换模型会自动保存当前模型配置，并载入新模型上次使用的配置；调整运行参数会自动更新当前配置。</span>
+              </label>
+              <label class="field">
                 <span>模型</span>
                 <select id="run-model"></select>
               </label>

@@ -613,3 +613,8 @@ html[data-i18n-pending] body{visibility:hidden}
 .fix-head{display:flex;justify-content:space-between;align-items:baseline;font-size:12.5px;font-weight:600}
 .fix-head b{font-family:"Cascadia Mono",Consolas,monospace;font-size:12px;color:var(--accent-strong)}
 .fix-status{font-size:11.5px;color:var(--muted)}
+
+/* Per-model named launch profiles */
+.profile-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.profile-controls select{flex:1 1 220px;min-width:180px}
+.profile-controls .btn{flex:0 0 auto}

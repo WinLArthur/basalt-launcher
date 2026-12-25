@@ -13,6 +13,8 @@
     engine: null,
     machine: null,
     models: [],
+    profiles: [],
+    activeProfileId: "",
     engines: {},
     detect: null,
     logLines: [],
@@ -641,11 +643,23 @@
   }
 
   async function persistCurrentModel(path) {
-    if (!path) return;
-    const res = await api("/api/settings", { settings: { last_model: path } });
-    if (!res.ok) { toast(res.error || "切换模型失败", true); return; }
+    if (!path) return false;
+    if (planTimer) { clearTimeout(planTimer); planTimer = null; }
+    const body = { model: path };
+    if (store.page === "run") body.settings = collectRunSettings();
+    const res = await api("/api/profiles/switch", body);
+    if (!res.ok) {
+      toast(res.error || "切换模型失败", true);
+      if (store.page === "run") fillRun();
+      else fillRunProfileOptions();
+      return false;
+    }
     store.settings = res.settings;
+    store.profiles = res.profiles || [];
+    store.activeProfileId = res.active_id || "";
     renderHeader();
+    if (store.page === "run") fillRun();
+    return true;
   }
 
   async function useModel(id) {
@@ -771,6 +785,14 @@
         ? "模型运行中 · 参数已锁定，停止后可改"
         : "改动会自动保存";
     }
+    ["#run-profile-save", "#run-profile-new"].forEach((sel) => {
+      const el = $(sel);
+      if (el) el.disabled = locked;
+    });
+    const profileSelect = $("#run-profile");
+    if (profileSelect) profileSelect.disabled = locked || !(store.profiles || []).length;
+    const profileDelete = $("#run-profile-delete");
+    if (profileDelete) profileDelete.disabled = locked || !store.activeProfileId;
     const hint = $("#run-lock-note");
     if (hint) hint.hidden = !locked;
     syncGpuMode();
@@ -803,6 +825,65 @@
     });
   }
 
+  function profileById(id) {
+    return (store.profiles || []).find((p) => p.id === id) || null;
+  }
+
+  function fillRunProfileOptions() {
+    const sel = $("#run-profile");
+    if (!sel) return;
+    const list = store.profiles || [];
+    const active = store.activeProfileId || "";
+    sel.innerHTML = "";
+    if (!list.length) {
+      const opt = document.createElement("option");
+      opt.value = ""; opt.textContent = "（还没有配置，点「另存为」创建）";
+      sel.appendChild(opt);
+      sel.disabled = true;
+    } else {
+      if (!active) {
+        const opt = document.createElement("option");
+        opt.value = ""; opt.textContent = "（未保存草稿）";
+        sel.appendChild(opt);
+      }
+      list.forEach((p) => {
+        const opt = document.createElement("option");
+        opt.value = p.id;
+        opt.textContent = p.name;
+        if (p.id === active) opt.selected = true;
+        sel.appendChild(opt);
+      });
+      sel.disabled = engineBusy();
+    }
+    const locked = engineBusy();
+    const save = $("#run-profile-save");
+    if (save) save.disabled = locked;
+    const fresh = $("#run-profile-new");
+    if (fresh) fresh.disabled = locked;
+    const del = $("#run-profile-delete");
+    if (del) del.disabled = locked || !active;
+  }
+
+  async function loadProfiles() {
+    try {
+      const res = await api("/api/profiles");
+      if (res && res.ok) {
+        store.profiles = res.profiles || [];
+        store.activeProfileId = res.active_id || "";
+      }
+    } catch { /* 旧版服务没有该接口也没关系 */ }
+    fillRunProfileOptions();
+  }
+
+  async function applyProfileResponse(res) {
+    store.settings = res.settings || store.settings;
+    if (Array.isArray(res.profiles)) store.profiles = res.profiles;
+    if (Object.prototype.hasOwnProperty.call(res, "active_id")) store.activeProfileId = res.active_id || "";
+    renderHeader();
+    if (store.page === "run") fillRun();
+    else fillRunProfileOptions();
+  }
+
   function fillRun() {
     fillRunModelOptions();
     const s = store.settings;
@@ -833,6 +914,7 @@
     renderRunAddresses();
     renderConsole();
     updateRunLock();
+    fillRunProfileOptions();
     loadRunPlan();
   }
 
@@ -901,7 +983,11 @@
     let settings = store.settings;
     if (store.page === "run") settings = collectRunSettings();
     const saved = await api("/api/settings", { settings });
-    if (saved.ok) store.settings = saved.settings;
+    if (saved.ok) {
+      store.settings = saved.settings;
+      if (Array.isArray(saved.profiles)) store.profiles = saved.profiles;
+      if (Object.prototype.hasOwnProperty.call(saved, "active_id")) store.activeProfileId = saved.active_id || "";
+    }
     const phase = (store.engine || {}).phase;
     const running = phase === "loaded" || phase === "ready" || phase === "starting" || phase === "external";
     const res = running ? await api("/api/engine/restart", { path }) : await api("/api/engine/start", { path });
@@ -1173,6 +1259,9 @@
       return;
     }
     store.settings = res.settings;
+    if (Array.isArray(res.profiles)) store.profiles = res.profiles;
+    if (Object.prototype.hasOwnProperty.call(res, "active_id")) store.activeProfileId = res.active_id || "";
+    fillRunProfileOptions();
     if (badge) badge.textContent = "已自动保存 " + new Date().toLocaleTimeString("zh-CN", { hour12: false });
     await loadRunPlan();
   }
@@ -2779,9 +2868,64 @@
     on("#plan-refresh", "click", loadRunPlan);
     on("#run-lan", "change", schedulePlan);
     on("#top-engine", "click", () => go("engines"));
-    on("#run-model", "change", () => {
-      persistCurrentModel($("#run-model").value);
-      schedulePlan();
+    on("#run-model", "change", async () => {
+      const ok = await persistCurrentModel($("#run-model").value);
+      if (ok) await loadRunPlan();
+    });
+
+    // 按模型保存的命名配置
+    on("#run-profile", "change", async () => {
+      const id = $("#run-profile").value || "";
+      if (!id || id === store.activeProfileId) return;
+      if (engineBusy()) { toast("模型运行中，停止后再切换配置", true); fillRunProfileOptions(); return; }
+      if (planTimer) { clearTimeout(planTimer); planTimer = null; }
+      await saveRunNow();       // 先把当前配置的最新字段写回服务器
+      const res = await api("/api/profiles/load", { id });
+      if (!res.ok) { toast(res.error || "载入配置失败", true); fillRunProfileOptions(); return; }
+      await applyProfileResponse(res);
+      toast(res.message || "已载入配置");
+    });
+    on("#run-profile-save", "click", async () => {
+      if (engineBusy()) { toast("模型运行中，停止后再保存配置", true); return; }
+      const p = profileById(store.activeProfileId);
+      let name = p ? p.name : "";
+      if (!name) {
+        name = prompt("为当前模型保存一个配置名称：", "默认配置");
+        if (name === null) return;
+      }
+      name = String(name || "").trim();
+      if (!name) return;
+      const res = await api("/api/profiles/save", {
+        id: p ? p.id : null, name, settings: collectRunSettings(),
+      });
+      if (!res.ok) { toast(res.error || "保存配置失败", true); return; }
+      await applyProfileResponse(res);
+      toast(res.message || "配置已保存");
+    });
+    on("#run-profile-new", "click", async () => {
+      if (engineBusy()) { toast("模型运行中，停止后再保存配置", true); return; }
+      const cur = profileById(store.activeProfileId);
+      const suggestion = cur ? cur.name + " 副本" : "默认配置";
+      let name = prompt("另存为新配置名称（仅对当前模型可见）：", suggestion);
+      if (name === null) return;
+      name = String(name || "").trim();
+      if (!name) return;
+      const dup = (store.profiles || []).find((p) => p.name === name);
+      if (dup && !confirm(`配置「${name}」已存在，是否覆盖？`)) return;
+      const res = await api("/api/profiles/save", { name, settings: collectRunSettings() });
+      if (!res.ok) { toast(res.error || "保存配置失败", true); return; }
+      await applyProfileResponse(res);
+      toast(res.message || "已保存新配置");
+    });
+    on("#run-profile-delete", "click", async () => {
+      if (engineBusy()) { toast("模型运行中，停止后再删除配置", true); return; }
+      const p = profileById(store.activeProfileId);
+      if (!p) return;
+      if (!confirm(`删除配置「${p.name}」？当前运行参数保留为未保存草稿。`)) return;
+      const res = await api("/api/profiles/delete", { id: p.id });
+      if (!res.ok) { toast(res.error || "删除配置失败", true); return; }
+      await applyProfileResponse(res);
+      toast("已删除配置「" + p.name + "」");
     });
 
     // 检测（现在是设置里的自检卡片）
@@ -2960,6 +3104,7 @@
     } catch { /* 忽略 */ }
     await poll();          // 先把状态拿回来，再渲染页面，避免用空表单覆盖配置
     await loadModels();
+    await loadProfiles();  // 首次启动会把旧的扁平运行参数迁移为当前模型默认配置
     await refreshHw();     // 运行页的显卡勾选项需要先拿到硬件列表
     go((location.hash || "#overview").slice(1));
     loadHot(false);

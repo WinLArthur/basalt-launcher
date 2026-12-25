@@ -31,6 +31,7 @@ from . import settings as cfg
 from . import telemetry
 from . import auth as login
 from . import autostart
+from . import profiles
 
 HEARTBEAT = {"t": time.time(), "seen": False}
 QUIT = threading.Event()
@@ -493,6 +494,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/settings":
             self._json({"ok": True, "settings": public_settings(settings)})
+            return
+        if path == "/api/profiles":
+            self._json({"ok": True, **profiles.view(settings)})
             return
         if path == "/api/net":
             self._json({"ok": True, "ips": cfg.local_ipv4()})
@@ -979,6 +983,81 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"ok": True, "message": message, "unlocked": len(locked)})
             return
 
+        if path == "/api/profiles/save":
+            merged = dict(settings)
+            run_input = body.get("settings")
+            if isinstance(run_input, dict):
+                merged.update({k: v for k, v in run_input.items()
+                               if k in profiles.PROFILE_SETTING_KEYS})
+            merged = cfg.save(merged)
+            try:
+                p, created = profiles.save_profile(
+                    merged, str(body.get("name") or ""),
+                    str(body.get("id") or "").strip() or None)
+            except (ValueError, KeyError) as exc:
+                self._json({"ok": False, "error": str(exc)}, 400)
+                return
+            try:
+                profiles.sync_active(merged)
+            except Exception:
+                pass
+            self._json({"ok": True, "profile": p, "message":
+                        "已创建配置「" + p["name"] + "」" if created else "已保存配置「" + p["name"] + "」",
+                        "settings": public_settings(merged), **profiles.view(merged)})
+            return
+
+        if path == "/api/profiles/load":
+            st = eng.manager.status(settings)
+            if st.get("phase") in ("starting", "ready", "loaded", "stopping", "external"):
+                self._json({"ok": False, "error": "模型运行中，停止后再切换配置"}, 409)
+                return
+            try:
+                merged, p = profiles.load_profile(settings, str(body.get("id") or ""))
+            except (ValueError, KeyError) as exc:
+                self._json({"ok": False, "error": str(exc)}, 400)
+                return
+            merged = cfg.save(merged)
+            self._json({"ok": True, "profile": p, "message": "已载入配置「" + p["name"] + "」",
+                        "settings": public_settings(merged), **profiles.view(merged)})
+            return
+
+        if path == "/api/profiles/delete":
+            try:
+                view = profiles.delete_profile(settings, str(body.get("id") or ""))
+            except (ValueError, KeyError) as exc:
+                self._json({"ok": False, "error": str(exc)}, 400)
+                return
+            self._json({"ok": True, "message": "已删除配置", "settings": public_settings(settings), **view})
+            return
+
+        if path == "/api/profiles/switch":
+            st = eng.manager.status(settings)
+            if st.get("phase") in ("starting", "ready", "loaded", "stopping", "external"):
+                self._json({"ok": False, "error": "模型运行中，停止后再切换模型"}, 409)
+                return
+            target = str(body.get("model") or "").strip()
+            if not target:
+                self._json({"ok": False, "error": "模型路径为空"}, 400)
+                return
+            merged = dict(settings)
+            run_input = body.get("settings")
+            if isinstance(run_input, dict):
+                merged.update({k: v for k, v in run_input.items()
+                               if k in profiles.PROFILE_SETTING_KEYS})
+            merged = cfg.save(merged)
+            try:
+                profiles.sync_active(merged)       # save latest values for the old model
+                merged, p, created = profiles.switch_model(merged, target)
+            except (ValueError, KeyError) as exc:
+                self._json({"ok": False, "error": str(exc)}, 400)
+                return
+            merged = cfg.save(merged)
+            message = ("已切换模型，并创建配置「" + p["name"] + "」" if created
+                       else "已切换模型并载入配置「" + p["name"] + "」")
+            self._json({"ok": True, "profile": p, "message": message,
+                        "settings": public_settings(merged), **profiles.view(merged)})
+            return
+
         if path == "/api/settings":
             incoming = body.get("settings") or {}
             merged = dict(settings)
@@ -1008,9 +1087,18 @@ class Handler(BaseHTTPRequestHandler):
             if merged.get("lan") and not (merged.get("api_key") or "").strip():
                 merged["api_key"] = os.urandom(12).hex()
             merged = cfg.save(merged)
+            try:
+                profiles.sync_active(merged)
+            except Exception:
+                pass
             ok, note = autostart.apply(merged)
+            try:
+                pview = profiles.view(merged)
+            except Exception:
+                pview = {"profiles": [], "active_id": ""}
             self._json({"ok": True, "settings": public_settings(merged), "autostart": ok,
-                        "message": "设置已保存" + (f"；{note}" if note else "")})
+                        "message": "设置已保存" + (f"；{note}" if note else ""),
+                        "profiles": pview.get("profiles", []), "active_id": pview.get("active_id", "")})
             return
 
         if path == "/api/settings/key":
