@@ -1,9 +1,9 @@
 # Basalt 启动器
 
-[![version](https://img.shields.io/badge/version-0.3.4--dual.14-blue)](https://github.com/WinLArthur/basalt-launcher/releases)
+[![version](https://img.shields.io/badge/version-0.3.11--dual.21-blue)](https://github.com/WinLArthur/basalt-launcher/releases)
 [简体中文](README.md) · [English](README.en.md)
 
-> **多显卡 fork**：本仓库是 [WinLArthur/basalt-launcher](https://github.com/WinLArthur/basalt-launcher) 的独立发布分支，基于上游 [Hjialiang/basalt-launcher](https://github.com/Hjialiang/basalt-launcher) v0.3.4，增加了多显卡支持与悬浮监控窗。版本号带 `dual` 后缀，构建与下载见本仓库的 [Releases](https://github.com/WinLArthur/basalt-launcher/releases)。
+> **多显卡 fork**：本仓库是 [WinLArthur/basalt-launcher](https://github.com/WinLArthur/basalt-launcher) 的独立发布分支，基于上游 [Hjialiang/basalt-launcher](https://github.com/Hjialiang/basalt-launcher) v0.3.11，增加了多显卡支持与悬浮监控窗。版本号带 `dual` 后缀，构建与下载见本仓库的 [Releases](https://github.com/WinLArthur/basalt-launcher/releases)。
 
 给 [Basalt](https://github.com/jesdga95/basalt) 推理引擎做的 Windows 图形启动器：管理引擎版本、挑选 `.basalt` 模型、调启动参数、看硬件与引擎指标，需要时开局域网访问。**它不提供对话产品**——对话交给你的 Agent 或客户端，用界面给出的 `http://127.0.0.1:8080/v1` 接入。
 
@@ -19,9 +19,9 @@
 
 ## 下载安装
 
-最新版本：**[v0.3.4-dual.20](https://github.com/WinLArthur/basalt-launcher/releases/tag/v0.3.4-dual.20)**
+最新版本：**[v0.3.11-dual.21](https://github.com/WinLArthur/basalt-launcher/releases/tag/v0.3.11-dual.21)**
 
-1. 下载 `BasaltLauncher-v0.3.4-dual.20-windows-x64.zip`
+1. 下载 `BasaltLauncher-v0.3.11-dual.21-windows-x64.zip`
 2. 解压到任意可写目录（不要放 `C:\Program Files`，除非用管理员运行）
 3. 双击 `BasaltLauncher\BasaltLauncher.exe`
 
@@ -105,8 +105,8 @@ CPU / 内存 / 磁盘 / 网络 / GPU 负载 / GPU 显存六项实时指标，每
 - **启动器自检**：引擎目录、Python、模型目录、显卡、CUDA、端口、开机自启、局域网、接口连通
 - **一键修复**：Python / CUDA 缺失时直接修，带进度条与当前步骤
 - **窗口方式**：内置 WebView2 / Edge 应用窗口 / 默认浏览器标签 / 不自动打开
-- **开机自启与自动运行**：登录后后台启动，可选自动运行指定模型
-- **关闭行为**：关启动器时是否停止引擎、窗口心跳超时
+- **开机自启与自动运行**：登录后在系统托盘中启动（不弹主窗口，点击托盘图标可打开界面），可选自动运行指定模型
+- **关闭行为**：关闭窗口时询问 / 退出并停止引擎并释放所有资源 / 最小化到系统托盘；可勾选下次不再提醒；Edge/浏览器模式保留窗口心跳超时
 - **外观**：白天 / 夜间 / 跟随系统
 - **界面语言**：简体中文 / 繁體中文 / English / 日本語
 - **登录与局域网**：访问码、用户名密码、失败锁定、解除锁定
@@ -116,7 +116,7 @@ CPU / 内存 / 磁盘 / 网络 / GPU 负载 / GPU 显存六项实时指标，每
 
 | 方式 | 说明 |
 | --- | --- |
-| 内置窗口（默认） | WebView2 原生窗口，无浏览器 UI/插件/首启弹窗，关窗即退出 |
+| 内置窗口（默认） | WebView2 原生窗口，无浏览器 UI/插件/首启弹窗；关闭时可选择退出并停止引擎，或最小化到系统托盘 |
 | Edge 应用窗口 | 回退选项，使用独立配置目录，不污染浏览记录 |
 | 默认浏览器标签 | 最轻，零新进程，复用你已开的浏览器 |
 | 不自动打开 | 只起后台服务，适合服务器或远程调试 |
@@ -127,7 +127,7 @@ CPU / 内存 / 磁盘 / 网络 / GPU 负载 / GPU 显存六项实时指标，每
 WebView2 内置窗口 → Edge 应用窗口 → 默认浏览器
 ```
 
-内置窗口点击关闭按钮会先询问：**最小化到悬浮窗**（隐藏主窗口并从任务栏移除，右下角出现系统托盘图标；同时显示带 24px 圆角、无外边框的置顶悬浮窗。默认右下角 128×128 方形，只显示引擎状态并轮换显示解码速度 / 预填充速度 / 投机解码（草稿命中率）；右键「悬浮窗形态」可切到顶部居中的 480×76 横向条，三项指标同时横向并列。拖动悬浮窗松手后，靠近当前显示器边缘（48px 内）会自动吸附并完全贴边、不留边距；**右键菜单**还可展开主界面、调整透明度 30%–100% 或退出；单击托盘图标也可展开）或**彻底退出**（按「关闭行为」决定是否停止引擎）。Edge / 浏览器模式仍按心跳超时逻辑关闭。重复启动只会聚焦已有窗口，不会起第二个服务。
+内置窗口点击关闭按钮按「关闭行为」执行，首次询问可选**最小化到悬浮窗**、**最小化到托盘**或**彻底退出**（可记住选择）：**最小化到悬浮窗**（隐藏主窗口并从任务栏移除，右下角出现系统托盘图标；同时显示带 24px 圆角、无外边框的置顶悬浮窗。默认右下角 128×128 方形，只显示引擎状态并轮换显示解码速度 / 预填充速度 / 投机解码（草稿命中率）；右键「悬浮窗形态」可切到顶部居中的 480×76 横向条，三项指标同时横向并列。拖动悬浮窗松手后，靠近当前显示器边缘（48px 内）会自动吸附并完全贴边、不留边距；**右键菜单**还可展开主界面、调整透明度 30%–100% 或退出；单击托盘图标也可展开）或**彻底退出**（按「关闭行为」决定是否停止引擎）。Edge / 浏览器模式仍按心跳超时逻辑关闭。重复启动只会聚焦已有窗口，不会起第二个服务。
 
 ![设置 · 窗口](docs/settings-window.png)
 

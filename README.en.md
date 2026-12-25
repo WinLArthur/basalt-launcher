@@ -1,6 +1,6 @@
 # Basalt Launcher
 
-[![version](https://img.shields.io/badge/version-0.3.4--dual.14-blue)](https://github.com/WinLArthur/basalt-launcher/releases)
+[![version](https://img.shields.io/badge/version-0.3.11--dual.21-blue)](https://github.com/WinLArthur/basalt-launcher/releases)
 [English](README.en.md) · [简体中文](README.md)
 
 > **Multi-GPU fork**: this repository is the independently released fork [WinLArthur/basalt-launcher](https://github.com/WinLArthur/basalt-launcher) based on upstream [Hjialiang/basalt-launcher](https://github.com/Hjialiang/basalt-launcher) v0.3.4, with multi-GPU support and the floating monitor window added. Its version carries a `dual` suffix; builds and downloads are on this repository's [Releases](https://github.com/WinLArthur/basalt-launcher/releases).
@@ -19,9 +19,9 @@ Since 0.3.0 the UI runs in a **WebView2 window**: no extra Edge instance, no bro
 
 ## Install
 
-Latest: **[v0.3.4-dual.20](https://github.com/WinLArthur/basalt-launcher/releases/tag/v0.3.4-dual.20)**
+Latest: **[v0.3.11-dual.21](https://github.com/WinLArthur/basalt-launcher/releases/tag/v0.3.11-dual.21)**
 
-1. Download `BasaltLauncher-v0.3.4-dual.20-windows-x64.zip`
+1. Download `BasaltLauncher-v0.3.11-dual.21-windows-x64.zip`
 2. Extract to a writable folder (avoid `C:\Program Files` unless running as admin)
 3. Run `BasaltLauncher\BasaltLauncher.exe`
 
@@ -105,8 +105,8 @@ Network throughput, CPU frequency and disk I/O rates come from the psutil bundle
 - **Self-check**: engine directory, Python, model folders, GPU, CUDA, port, autostart, LAN, API reachability
 - **One-click repair**: Python / CUDA fixes with a progress bar and the current step
 - **Window mode**: built-in WebView2 / Edge app window / default browser tab / do not open
-- **Autostart and auto-run**: start in the background at login, optionally load a model
-- **Close behaviour**: stop the engine on exit, window heartbeat timeout
+- **Autostart and auto-run**: start in the system tray at login (no main window; click the tray icon to open it), optionally load a model
+- **Close behaviour**: ask / exit and stop the engine (release all resources) / minimize to system tray when closing the window; optionally remember the choice; Edge/browser modes keep the window heartbeat timeout
 - **Appearance**: light / dark / system
 - **Language**: Simplified Chinese / Traditional Chinese / English / Japanese
 - **Login and LAN**: access code, username/password, failure lockout, unlock
@@ -116,7 +116,7 @@ Network throughput, CPU frequency and disk I/O rates come from the psutil bundle
 
 | Mode | Description |
 | --- | --- |
-| Built-in (default) | Native WebView2 window: no browser UI, extensions or first-run prompts; closing it exits the app |
+| Built-in (default) | Native WebView2 window: no browser UI, extensions or first-run prompts; on close choose exit and stop the engine, or minimize to the system tray |
 | Edge app window | Fallback; own profile, keeps your browsing history clean |
 | Default browser tab | Lightest: no extra process, reuses your running browser |
 | Do not open | Server only, for remote or headless use |

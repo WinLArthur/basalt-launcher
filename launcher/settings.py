@@ -26,6 +26,7 @@ RUN_DIR = DATA_DIR / "runs"
 DEFAULTS = {
     "engine_dir": "",
     "window_mode": "webview",
+    "window_close_action": "ask",
     "window_geometry": {},
     "engine_root": "",
     "engine_auto_check": True,
@@ -83,6 +84,7 @@ DEFAULTS = {
 }
 
 WINDOW_MODES = ("webview", "edge", "browser", "none")
+WINDOW_CLOSE_ACTIONS = ("ask", "float", "tray", "exit")
 GPU_MODES = ("peer", "split", "tensor", "pool")
 
 
@@ -320,6 +322,8 @@ def load() -> dict:
             pass
     mode = str(merged.get("window_mode") or "webview").strip().lower()
     merged["window_mode"] = mode if mode in WINDOW_MODES else "webview"
+    close_action = str(merged.get("window_close_action") or "ask").strip().lower()
+    merged["window_close_action"] = close_action if close_action in WINDOW_CLOSE_ACTIONS else "ask"
     # 旧配置把双卡参数写在了附加参数里：迁移成独立字段，界面才能显示和编辑
     raw = data if isinstance(data, dict) else {}
     if "spec_auto" not in raw:
@@ -367,6 +371,8 @@ def save(settings: dict) -> dict:
     merged.update({k: v for k, v in settings.items() if k in merged})
     mode = str(merged.get("window_mode") or "webview").strip().lower()
     merged["window_mode"] = mode if mode in WINDOW_MODES else "webview"
+    close_action = str(merged.get("window_close_action") or "ask").strip().lower()
+    merged["window_close_action"] = close_action if close_action in WINDOW_CLOSE_ACTIONS else "ask"
     gpu_mode = str(merged.get("gpu_mode") or "").strip().lower()
     merged["gpu_mode"] = gpu_mode if gpu_mode in GPU_MODES else ""
     try:
