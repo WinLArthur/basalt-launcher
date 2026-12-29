@@ -419,6 +419,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/state":
             status = eng.manager.status(settings)
             port = _SERVER.server_address[1] if _SERVER else int(settings.get("ui_port") or 8799)
+            try:
+                active_profile_id = profiles.view(settings).get("active_id") or ""
+            except Exception:      # noqa: BLE001
+                active_profile_id = ""
             self._json({
                 "ok": True,
                 "engine": status,
@@ -441,6 +445,7 @@ class Handler(BaseHTTPRequestHandler):
                 "launcher_version": LAUNCHER_VERSION,
                 "data_dir": str(cfg.DATA_DIR),
                 "version": LAUNCHER_VERSION,
+                "active_profile_id": active_profile_id,
             })
             return
         if path == "/api/engine/models":

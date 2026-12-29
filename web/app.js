@@ -304,9 +304,13 @@
         if (want !== window.I18N.locale) window.I18N.setLocale(want);
       }
     }
+    if (data.active_profile_id !== undefined && String(data.active_profile_id || "") !== store.activeProfileId) {
+      store.activeProfileId = String(data.active_profile_id || "");
+      loadProfiles();
+    }
     renderHeader();
     if (store.page === "overview") renderOverview();
-    if (store.page === "run") { renderRunAddresses(); updateRunLock(); }
+    if (store.page === "run") { renderRunAddresses(); updateRunLock(); syncAdaptersFromState(); }
     if (store.page === "chat") { updateChatHeader(); refreshChatModels(); }
     if (store.page === "settings" && !store.settingsFilled) fillSettings();
   }
@@ -897,6 +901,30 @@
   }
 
   /* ---------------- 运行页：适配器（LoRA / 控制向量，Basalt 0.12+） ---------------- */
+  let adapterSigCache = "";
+
+  function adapterSigOf(list) {
+    return JSON.stringify((Array.isArray(list) ? list : []).map((a) => ({
+      alias: String((a && a.alias) || "").trim(),
+      file: String((a && a.file) || "").trim(),
+      scale: Number(a && a.scale != null && a.scale !== "" ? a.scale : 1) || 1,
+      layers: String((a && a.layers) || "").trim(),
+      mode: String((a && a.mode) || ""),
+      decode_only: !!(a && a.decode_only),
+    })));
+  }
+
+  /** 后台（API/别的窗口）改了配置时，把适配器行同步成服务器当前值；
+   *  否则旧页面下一次自动保存会用空的适配器列表覆盖掉已保存的 LoRA 配置。 */
+  function syncAdaptersFromState() {
+    const box = $("#run-adapters");
+    if (!box) return;
+    const server = (store.settings || {}).adapters || [];
+    if (adapterSigOf(server) === adapterSigCache) return;
+    if (box.contains(document.activeElement)) return;
+    renderAdapters(server, true);
+  }
+
   function adapterRow(item) {
     const a = item || {};
     const row = document.createElement("div");
@@ -962,10 +990,11 @@
     const items = Array.isArray(list) ? list : [];
     if (!force) {
       if (box.contains(document.activeElement)) return;
-      if (JSON.stringify(items) === JSON.stringify(collectAdapters())) { updateAdapterLock(); return; }
+      if (JSON.stringify(items) === JSON.stringify(collectAdapters())) { adapterSigCache = adapterSigOf(items); updateAdapterLock(); return; }
     }
     box.innerHTML = "";
     items.forEach((a) => box.appendChild(adapterRow(a)));
+    adapterSigCache = adapterSigOf(items);
     updateAdapterLock();
   }
 
@@ -1082,6 +1111,7 @@
       store.settings = saved.settings;
       if (Array.isArray(saved.profiles)) store.profiles = saved.profiles;
       if (Object.prototype.hasOwnProperty.call(saved, "active_id")) store.activeProfileId = saved.active_id || "";
+      adapterSigCache = adapterSigOf(saved.settings.adapters || []);
     }
     const phase = (store.engine || {}).phase;
     const running = phase === "loaded" || phase === "ready" || phase === "starting" || phase === "external";
@@ -1396,6 +1426,7 @@
     store.settings = res.settings;
     if (Array.isArray(res.profiles)) store.profiles = res.profiles;
     if (Object.prototype.hasOwnProperty.call(res, "active_id")) store.activeProfileId = res.active_id || "";
+    adapterSigCache = adapterSigOf(res.settings.adapters || []);
     fillRunProfileOptions();
     if (badge) badge.textContent = "已自动保存 " + new Date().toLocaleTimeString("zh-CN", { hour12: false });
     await loadRunPlan();
