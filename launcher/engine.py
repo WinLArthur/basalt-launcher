@@ -216,7 +216,36 @@ class EngineManager:
         if lan:
             server["allowed-host"] = ["*"]
 
-        payload = {"version": 2, "models": [entry], "engine": engine, "server": server}
+        # Basalt 0.12+: each adapter (LoRA or control vector) is its own model
+        # entry on the base entry's engine, selected by its own alias.
+        models = [entry]
+        base_alias = entry["alias"]
+        seen_aliases = {base_alias}
+        for item in (settings.get("adapters") or []):
+            if not isinstance(item, dict):
+                continue
+            alias = " ".join(str(item.get("alias") or "").split()).strip()
+            adapter_file = str(item.get("file") or "").strip().strip('"')
+            if not alias or not adapter_file or alias in seen_aliases:
+                continue
+            spec: dict = {"file": adapter_file}
+            try:
+                scale = float(item.get("scale") if item.get("scale") not in (None, "") else 1.0)
+            except (TypeError, ValueError):
+                scale = 1.0
+            if scale and scale != 1.0:
+                spec["scale"] = scale
+            layers = cfg.parse_adapter_layers(item.get("layers"))
+            if layers:
+                spec["layers"] = [int(layers[0]), int(layers[1])]
+            mode = str(item.get("mode") or "").strip().lower()
+            if mode in ("add", "project"):
+                spec["mode"] = mode
+            if item.get("decode_only") or item.get("decode-only"):
+                spec["decode-only"] = True
+            seen_aliases.add(alias)
+            models.append({"base": base_alias, "alias": alias, "adapter": spec})
+        payload = {"version": 2, "models": models, "engine": engine, "server": server}
         safe = "".join(c if c.isalnum() or c in "-_." else "_" for c in Path(model_path).stem)[:40]
         path = cfg.RUN_DIR / f"{safe or 'model'}.config.json"
         path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

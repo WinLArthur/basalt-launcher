@@ -69,6 +69,10 @@ elif mode == 'zip':
     p = filedialog.askopenfilename(
         parent=root, title='选择引擎安装包',
         filetypes=[('Zip 压缩包', '*.zip'), ('所有文件', '*.*')])
+elif mode == 'adapter':
+    p = filedialog.askopenfilename(
+        parent=root, title='选择适配器文件',
+        filetypes=[('LoRA / 控制向量', '*.gguf *.safetensors'), ('所有文件', '*.*')])
 else:
     p = filedialog.askopenfilename(
         parent=root, title='选择 Basalt 模型文件',
@@ -159,6 +163,9 @@ if ($mode -eq 'dir') {
     if ($mode -eq 'zip') {
         $d.Title = 'Select engine package'
         $d.Filter = 'Zip archive (*.zip)|*.zip|All files (*.*)|*.*'
+    } elseif ($mode -eq 'adapter') {
+        $d.Title = 'Select adapter (LoRA or control vector)'
+        $d.Filter = 'Adapter (*.gguf;*.safetensors)|*.gguf;*.safetensors|All files (*.*)|*.*'
     } else {
         $d.Title = 'Select Basalt model'
         $d.Filter = 'Basalt model (*.basalt)|*.basalt|All files (*.*)|*.*'
@@ -435,6 +442,23 @@ class Handler(BaseHTTPRequestHandler):
                 "data_dir": str(cfg.DATA_DIR),
                 "version": LAUNCHER_VERSION,
             })
+            return
+        if path == "/api/engine/models":
+            status = eng.manager.status(settings)
+            if status.get("phase") not in ("loaded", "external"):
+                self._json({"ok": False, "error": "引擎未运行", "models": []})
+                return
+            key = eng.manager.api_key or str(settings.get("api_key") or "")
+            try:
+                data = eng.http_json(f"{eng.manager.base_url()}/v1/models", key, timeout=5)
+                raw_models = data.get("data") if isinstance(data, dict) else data
+                out = []
+                for item in raw_models or []:
+                    if isinstance(item, dict) and item.get("id"):
+                        out.append({"id": str(item.get("id")), "parent": str(item.get("parent") or "")})
+                self._json({"ok": True, "models": out})
+            except Exception as exc:      # noqa: BLE001
+                self._json({"ok": False, "error": f"读取模型列表失败：{str(exc)[:160]}", "models": []})
             return
         if path == "/api/float":
             # 悬浮窗专用轻量状态：只带轮换指标需要的字段，不包含 machine / settings / api_key。
@@ -916,7 +940,7 @@ class Handler(BaseHTTPRequestHandler):
                 payload["reasoning_effort"] = effort
             started = time.time()
             api_key = eng.manager.api_key or str(settings.get("api_key") or "")
-            model_name = eng.manager.model_name or "model"
+            model_name = str(body.get("model") or "").strip() or eng.manager.model_name or "model"
             payload["model"] = model_name
             try:
                 data = eng.http_json(f"{eng.manager.base_url()}/v1/chat/completions",
@@ -989,6 +1013,11 @@ class Handler(BaseHTTPRequestHandler):
             if isinstance(run_input, dict):
                 merged.update({k: v for k, v in run_input.items()
                                if k in profiles.PROFILE_SETTING_KEYS})
+            try:
+                cfg.validate_adapters(merged)
+            except ValueError as exc:
+                self._json({"ok": False, "error": str(exc)}, 400)
+                return
             merged = cfg.save(merged)
             try:
                 p, created = profiles.save_profile(
@@ -1063,6 +1092,11 @@ class Handler(BaseHTTPRequestHandler):
             merged = dict(settings)
             merged.update({k: v for k, v in incoming.items()
                            if k in cfg.DEFAULTS and k not in ("auth_pass",)})
+            try:
+                cfg.validate_adapters(merged)
+            except ValueError as exc:
+                self._json({"ok": False, "error": str(exc)}, 400)
+                return
             new_password = str(body.get("password") or "")
             if new_password:
                 if not new_password.isascii():

@@ -618,3 +618,17 @@ html[data-i18n-pending] body{visibility:hidden}
 .profile-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .profile-controls select{flex:1 1 220px;min-width:180px}
 .profile-controls .btn{flex:0 0 auto}
+
+/* 运行页：适配器（LoRA / 控制向量） */
+.adapter-list{display:flex;flex-direction:column;gap:8px}
+.adapter-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2)}
+.adapter-row input,.adapter-row select{height:28px;padding:3px 8px;font-size:11.5px;width:auto}
+.adapter-row input[data-role="alias"]{flex:1 1 140px;min-width:120px}
+.adapter-row input[data-role="scale"]{width:64px}
+.adapter-row input[data-role="layers"]{width:88px}
+.adapter-row .adapter-file{flex:2 1 260px;display:flex;gap:4px;min-width:200px}
+.adapter-row .adapter-file input{flex:1;min-width:0}
+.adapter-row select[data-role="mode"]{min-width:110px}
+.adapter-row .adapter-check{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted);white-space:nowrap}
+.adapter-row .adapter-check input{width:auto;height:auto;margin:0}
+.adapter-row input:disabled,.adapter-row select:disabled,.adapter-row button:disabled{opacity:.5;cursor:not-allowed}

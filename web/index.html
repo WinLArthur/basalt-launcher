@@ -467,6 +467,12 @@
                 <span>附加参数（高级）</span>
                 <input id="run-extra" placeholder="例如 --vram-elastic --adapt-every 2">
               </label>
+              <div class="field">
+                <span>适配器（LoRA / 控制向量，Basalt 0.12+）</span>
+                <div class="adapter-list" id="run-adapters"></div>
+                <div><button class="btn small" type="button" id="run-adapter-add">+ 添加适配器</button></div>
+                <span class="field-note">每个适配器以自己的模型名出现在 API 里，调用时用该名字才会启用；基础模型名不受影响。可填 PEFT 目录、adapter_model.safetensors 或 llama.cpp LoRA / 控制向量 GGUF；LoRA 的「模式」选 LoRA、层范围留空即可。STQ 专家格式不支持路由专家的因子；改完需重启引擎。</span>
+              </div>
               <label class="check">
                 <input type="checkbox" id="run-lan">
                 <span>允许局域网访问（0.0.0.0 + API Key）</span>
@@ -553,6 +559,9 @@
                 <option value="high">high</option>
                 <option value="xhigh">xhigh</option>
               </select>
+            </label>
+            <label class="opt" title="请求使用的模型名：基础模型或已加载的适配器（LoRA / 控制向量）">模型
+              <select id="chat-model-pick" style="max-width:220px"></select>
             </label>
             <span class="hint" id="chat-hint"></span>
           </div>

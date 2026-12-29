@@ -25,7 +25,7 @@ PROFILE_SETTING_KEYS = (
     "resident_budget_gib", "vram_reserve_mib", "ram_reserve_mib",
     "checkpoint_pool_mib", "expert_cache", "spec", "spec_auto", "drafter",
     "max_running", "conversation_idle_seconds", "conversation_cache_mib",
-    "extra_args", "lan",
+    "extra_args", "lan", "adapters",
 )
 DEFAULT_NAME = "默认配置"
 MAX_NAME_LEN = 80
@@ -42,7 +42,11 @@ def _model_key(path) -> str:
 
 def snapshot(settings: dict) -> dict:
     """Keep only launch settings (never auth secrets or UI preferences)."""
-    return {k: copy.deepcopy(settings[k]) for k in PROFILE_SETTING_KEYS if k in settings}
+    out = {k: copy.deepcopy(settings[k]) for k in PROFILE_SETTING_KEYS if k in settings}
+    # Old profiles have no adapters key; give them an explicit empty list so a
+    # model switch never carries the previous model's adapters over.
+    out["adapters"] = copy.deepcopy(list(out.get("adapters") or []))
+    return out
 
 
 def _clean_name(value) -> str:
@@ -281,7 +285,11 @@ def switch_model(settings: dict, target_model: str) -> tuple[dict, dict, bool]:
                 store["active"][key] = p["id"]
         created = False
         if p is None:
-            p = _create(store, target, DEFAULT_NAME, settings or {})
+            # A new model starts without another model's adapters: LoRA files
+            # are tied to one checkpoint even though other run values carry over.
+            fresh = dict(settings or {})
+            fresh["adapters"] = []
+            p = _create(store, target, DEFAULT_NAME, fresh)
             created = True
         else:
             store["active"][key] = p["id"]

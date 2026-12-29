@@ -23,6 +23,8 @@
     gpuPickerSig: "",
     lastPing: 0,
     chat: { messages: [], decode: [], last: null, busy: false },
+    chatModels: [],
+    chatModelSig: "",
   };
 
   const PAGE_TITLES = { overview: "概览", engines: "引擎管理", models: "模型管理", run: "运行", chat: "对话测试", monitor: "监测", settings: "设置" };
@@ -305,7 +307,7 @@
     renderHeader();
     if (store.page === "overview") renderOverview();
     if (store.page === "run") { renderRunAddresses(); updateRunLock(); }
-    if (store.page === "chat") updateChatHeader();
+    if (store.page === "chat") { updateChatHeader(); refreshChatModels(); }
     if (store.page === "settings" && !store.settingsFilled) fillSettings();
   }
 
@@ -701,6 +703,7 @@
     "#run-ple", "#run-spec", "#run-spec-auto", "#run-drafter", "#run-conv-idle", "#run-conv-cache",
     "#run-cache", "#run-vram", "#run-ram", "#run-extra", "#run-lan",
     "#run-kvres", "#run-kvdisk", "#run-prefill", "#run-gpu-mode", "#run-peer-reserve", "#run-resident",
+    "#run-adapters", "#run-adapter-add",
   ];
   const BUSY_PHASES = ["starting", "ready", "loaded", "stopping", "external"];
 
@@ -805,6 +808,7 @@
     if (hint) hint.hidden = !locked;
     syncGpuMode();
     syncSpecAuto();
+    updateAdapterLock();
   }
 
   function syncSpecAuto() {
@@ -892,6 +896,87 @@
     else fillRunProfileOptions();
   }
 
+  /* ---------------- 运行页：适配器（LoRA / 控制向量，Basalt 0.12+） ---------------- */
+  function adapterRow(item) {
+    const a = item || {};
+    const row = document.createElement("div");
+    row.className = "adapter-row";
+    const mk = (tag, attrs) => {
+      const el = document.createElement(tag);
+      Object.entries(attrs || {}).forEach(([k, v]) => { el.setAttribute(k, v); });
+      return el;
+    };
+    const alias = mk("input", { type: "text", "data-role": "alias", placeholder: "适配器模型名（如 Qwen4-agent）", title: "请求时用的模型名；不能与基础模型同名" });
+    alias.value = a.alias || "";
+    const file = mk("input", { type: "text", "data-role": "file", placeholder: "适配器文件：LoRA GGUF / PEFT 目录 / adapter_model.safetensors", title: "PEFT 目录或 adapter_model.safetensors，或 llama.cpp LoRA / 控制向量 GGUF" });
+    file.value = a.file || "";
+    const fileWrap = mk("div", { class: "adapter-file" });
+    const browse = mk("button", { type: "button", class: "btn small", "data-action": "browse", title: "选择 .gguf 或 .safetensors 文件" });
+    browse.textContent = "浏览…";
+    fileWrap.append(file, browse);
+    const scale = mk("input", { type: "number", "data-role": "scale", min: "0.05", step: "0.05", title: "强度 scale（默认 1）" });
+    scale.value = a.scale ?? 1;
+    const layers = mk("input", { type: "text", "data-role": "layers", placeholder: "层 12-29", title: "层范围 起始-结束（如 12-29）；留空=全部层" });
+    layers.value = a.layers || "";
+    const mode = mk("select", { "data-role": "mode", title: "LoRA 留空；控制向量选 add 或 project" });
+    [["", "LoRA"], ["add", "控制向量: add"], ["project", "控制向量: project"]].forEach(([v, t]) => {
+      const opt = document.createElement("option");
+      opt.value = v; opt.textContent = t; mode.appendChild(opt);
+    });
+    mode.value = a.mode || "";
+    const decodeLabel = mk("label", { class: "adapter-check", title: "仅控制向量：提示走基础模型以共享缓存，只在解码时施加向量" });
+    const decode = mk("input", { type: "checkbox", "data-role": "decode_only" });
+    decode.checked = !!a.decode_only;
+    const decodeText = document.createElement("span");
+    decodeText.textContent = "仅解码生效";
+    decodeLabel.append(decode, decodeText);
+    const del = mk("button", { type: "button", class: "btn small ghost", "data-action": "remove", title: "移除这个适配器" });
+    del.textContent = "删除";
+    row.append(alias, fileWrap, scale, layers, mode, decodeLabel, del);
+    return row;
+  }
+
+  function collectAdapters() {
+    const box = $("#run-adapters");
+    if (!box) return [];
+    return Array.from(box.querySelectorAll(".adapter-row")).map((row) => {
+      const val = (role) => {
+        const el = row.querySelector(`[data-role="${role}"]`);
+        return el ? String(el.value || "").trim() : "";
+      };
+      const decode = row.querySelector('[data-role="decode_only"]');
+      return {
+        alias: val("alias"),
+        file: val("file"),
+        scale: Number(val("scale")) || 1,
+        layers: val("layers"),
+        mode: val("mode"),
+        decode_only: !!(decode && decode.checked),
+      };
+    }).filter((a) => a.alias || a.file);
+  }
+
+  function renderAdapters(list, force) {
+    const box = $("#run-adapters");
+    if (!box) return;
+    const items = Array.isArray(list) ? list : [];
+    if (!force) {
+      if (box.contains(document.activeElement)) return;
+      if (JSON.stringify(items) === JSON.stringify(collectAdapters())) { updateAdapterLock(); return; }
+    }
+    box.innerHTML = "";
+    items.forEach((a) => box.appendChild(adapterRow(a)));
+    updateAdapterLock();
+  }
+
+  function updateAdapterLock() {
+    const locked = engineBusy();
+    const box = $("#run-adapters");
+    if (box) box.querySelectorAll("input, select, button").forEach((el) => { el.disabled = locked; });
+    const add = $("#run-adapter-add");
+    if (add) add.disabled = locked;
+  }
+
   function fillRun() {
     fillRunModelOptions();
     const s = store.settings;
@@ -914,6 +999,7 @@
     $("#run-ram").value = s.ram_reserve_mib ?? 2048;
     $("#run-cache").value = s.expert_cache || "auto";
     $("#run-extra").value = s.extra_args || "";
+    renderAdapters(s.adapters || [], true);
     $("#run-gpu-mode").value = s.gpu_mode || "";
     $("#run-peer-reserve").value = s.peer_reserve_mib ?? 0;
     $("#run-resident").value = s.resident_budget_gib ?? 0;
@@ -948,6 +1034,7 @@
       conversation_idle_seconds: Math.max(0, Number($("#run-conv-idle").value) || 0),
       conversation_cache_mib: Math.max(0, Number($("#run-conv-cache").value) || 0),
       extra_args: $("#run-extra").value || "",
+      adapters: collectAdapters(),
       lan: $("#run-lan").checked,
       gpu: gpuIds.join(",") || "0",
       gpu_mode: multiGpu ? ($("#run-gpu-mode").value || "peer") : "",
@@ -1080,10 +1167,49 @@
     if (!store.chat.busy) $("#chat-send").disabled = !loaded;
   }
 
+  async function refreshChatModels(force) {
+    const pick = $("#chat-model-pick");
+    if (!pick) return;
+    const e = store.engine || {};
+    if (e.phase !== "loaded") {
+      store.chatModels = [];
+      store.chatModelSig = "";
+      pick.innerHTML = "";
+      const opt = document.createElement("option");
+      opt.value = ""; opt.textContent = "—（引擎未运行）";
+      pick.appendChild(opt);
+      pick.disabled = true;
+      return;
+    }
+    let adaptersKey = "";
+    try { adaptersKey = JSON.stringify((store.settings || {}).adapters || []); } catch { /* ignore */ }
+    const sig = `${e.phase}|${e.started_at || ""}|${e.model || ""}|${adaptersKey}`;
+    if (!force && sig === store.chatModelSig && pick.options.length) return;
+    store.chatModelSig = sig;
+    let models = [];
+    try {
+      const res = await api("/api/engine/models");
+      if (res && res.ok) models = res.models || [];
+    } catch { /* ignore */ }
+    if (!models.length) models = [{ id: e.model || "", parent: "" }];
+    const prev = pick.value;
+    store.chatModels = models;
+    pick.innerHTML = "";
+    models.forEach((m) => {
+      const opt = document.createElement("option");
+      opt.value = m.id;
+      opt.textContent = m.parent ? `${m.id}（适配器）` : m.id;
+      pick.appendChild(opt);
+    });
+    pick.disabled = false;
+    if (prev && models.some((m) => m.id === prev)) pick.value = prev;
+  }
+
   function renderChatPage() {
     updateChatHeader();
     renderChat();
     renderChatStats();
+    refreshChatModels(true);
     if ((store.engine || {}).phase === "loaded") $("#chat-text").focus();
   }
 
@@ -1175,6 +1301,7 @@
       max_tokens: Number($("#chat-maxtok").value) || 2048,
       temperature: Number($("#chat-temp").value),
       effort: $("#chat-effort").value,
+      model: (($("#chat-model-pick") || {}).value) || undefined,
     };
     try {
       const res = await api("/api/chat", body);
@@ -2875,6 +3002,43 @@
     });
     on("#plan-refresh", "click", loadRunPlan);
     on("#run-lan", "change", schedulePlan);
+    // 适配器（LoRA / 控制向量，Basalt 0.12+）
+    on("#run-adapter-add", "click", () => {
+      const box = $("#run-adapters");
+      if (!box || engineBusy()) return;
+      const row = adapterRow({ alias: "lora-" + (box.querySelectorAll(".adapter-row").length + 1), scale: 1 });
+      box.appendChild(row);
+      updateAdapterLock();
+      const file = row.querySelector('[data-role="file"]');
+      if (file) file.focus();
+      schedulePlan();
+    });
+    on("#run-adapters", "click", async (ev) => {
+      const btn = ev.target && ev.target.closest ? ev.target.closest("[data-action]") : null;
+      if (!btn) return;
+      const row = btn.closest(".adapter-row");
+      if (!row || engineBusy()) return;
+      if (btn.dataset.action === "remove") {
+        row.remove();
+        schedulePlan();
+      } else if (btn.dataset.action === "browse") {
+        const picked = await api("/api/models/pick", { mode: "adapter" });
+        if (!picked || !picked.ok || !picked.path) return;
+        const fileInput = row.querySelector('[data-role="file"]');
+        const aliasInput = row.querySelector('[data-role="alias"]');
+        if (fileInput) fileInput.value = picked.path;
+        if (aliasInput && !String(aliasInput.value || "").trim()) {
+          const stem = String(picked.path).split(/[\\/]/).pop().replace(/\.[^.]+$/, "");
+          aliasInput.value = stem.replace(/\s+/g, "-").slice(0, 60) || "lora";
+        }
+        schedulePlan();
+      }
+    });
+    on("#run-adapters", "input", (ev) => {
+      if (ev.target && ev.target.matches && ev.target.matches("input[type='checkbox'], select")) return;
+      schedulePlan();
+    });
+    on("#run-adapters", "change", () => { schedulePlan(); });
     on("#top-engine", "click", () => go("engines"));
     on("#run-model", "change", async () => {
       const ok = await persistCurrentModel($("#run-model").value);

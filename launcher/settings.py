@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import json
+import math
 import os
 import re
 import shlex
@@ -61,6 +62,7 @@ DEFAULTS = {
     "conversation_idle_seconds": 0,
     "conversation_cache_mib": 0,
     "extra_args": "",
+    "adapters": [],
     "last_model": "",
     "auth_user": "admin",
     "auth_pass": "",
@@ -116,6 +118,105 @@ def _normalize_float_style(value) -> str:
 def _normalize_drafter(value) -> str:
     text = str(value or "auto").strip().lower()
     return text if text in DRAFTERS else "auto"
+
+
+_LAYER_RANGE_RE = re.compile(r"^\s*(\d+)\s*(?:[-~—–:]\s*|\.\.\s*)(\d+)\s*$")
+
+
+def parse_adapter_layers(value):
+    """Normalize an adapter's layer range to (first, last); None when empty/invalid.
+
+    Accepts [first, last] as in the engine config, or "first-last" (also -,
+    ~, —, –, : and .. spellings) as typed in the launcher UI.
+    """
+    if value in (None, ""):
+        return None
+    if isinstance(value, (list, tuple)) and len(value) == 2:
+        try:
+            first, last = int(value[0]), int(value[1])
+        except (TypeError, ValueError):
+            return None
+        return (first, last) if 0 <= first <= last else None
+    text = str(value).strip()
+    if not text:
+        return None
+    match = _LAYER_RANGE_RE.match(text)
+    if not match:
+        return None
+    first, last = int(match.group(1)), int(match.group(2))
+    return (first, last) if first <= last else None
+
+
+def normalize_adapters(value) -> list[dict]:
+    """Clean the per-profile adapter list stored in settings.
+
+    A half-filled row (no file yet) is kept so the UI can finish editing it; it
+    is skipped when the engine config is built.  Aliases are made unique and a
+    missing alias is derived from the file name.
+    """
+    if not isinstance(value, list):
+        return []
+    out: list[dict] = []
+    seen: set[str] = set()
+    for item in value:
+        if not isinstance(item, dict):
+            continue
+        file = str(item.get("file") or "").strip().strip('"')
+        if not file:
+            # A row without a file is not a usable adapter; do not persist it.
+            continue
+        alias = " ".join(str(item.get("alias") or "").split()).strip()
+        if not alias:
+            alias = Path(file).stem.strip()
+        if not alias:
+            continue
+        base_alias = alias
+        n = 2
+        while alias in seen:
+            alias = f"{base_alias}-{n}"
+            n += 1
+        seen.add(alias)
+        try:
+            scale = float(item.get("scale") if item.get("scale") not in (None, "") else 1.0)
+        except (TypeError, ValueError):
+            scale = 1.0
+        if not math.isfinite(scale) or scale == 0:
+            scale = 1.0
+        layers = parse_adapter_layers(item.get("layers"))
+        mode = str(item.get("mode") or "").strip().lower()
+        if mode not in ("add", "project"):
+            mode = ""
+        decode_only = _bool_value(item.get("decode_only") or item.get("decode-only"), False)
+        out.append({
+            "alias": alias,
+            "file": file,
+            "scale": round(scale, 4),
+            "layers": f"{layers[0]}-{layers[1]}" if layers else "",
+            "mode": mode,
+            "decode_only": decode_only,
+        })
+    return out
+
+
+def validate_adapters(settings: dict) -> None:
+    """Raise ValueError for adapter entries the profile cannot use."""
+    model = str((settings or {}).get("last_model") or "").strip()
+    base = Path(model).stem if model else ""
+    seen: set[str] = set()
+    for item in (settings or {}).get("adapters") or []:
+        if not isinstance(item, dict):
+            continue
+        alias = " ".join(str(item.get("alias") or "").split()).strip()
+        if not alias:
+            continue
+        if base and alias == base:
+            raise ValueError(f"适配器模型名不能与基础模型同名：「{alias}」，请换一个名字")
+        if alias in seen:
+            raise ValueError(f"适配器模型名重复：「{alias}」，请给每个适配器起不同的名字")
+        seen.add(alias)
+        raw_layers = item.get("layers")
+        if str(raw_layers or "").strip() and parse_adapter_layers(raw_layers) is None:
+            raise ValueError(f"适配器「{alias}」的层范围应为 起始-结束（例如 12-29），留空表示全部层")
 
 
 def _bool_value(value, default: bool = True) -> bool:
@@ -363,6 +464,7 @@ def load() -> dict:
     merged["kv_disk"] = str(merged.get("kv_disk") or "").strip()
     merged["conversation_idle_seconds"] = _non_negative_int(merged.get("conversation_idle_seconds"))
     merged["conversation_cache_mib"] = _non_negative_int(merged.get("conversation_cache_mib"))
+    merged["adapters"] = normalize_adapters(merged.get("adapters"))
     return merged
 
 
@@ -393,6 +495,7 @@ def save(settings: dict) -> dict:
     merged["kv_disk"] = str(merged.get("kv_disk") or "").strip()
     merged["conversation_idle_seconds"] = _non_negative_int(merged.get("conversation_idle_seconds"))
     merged["conversation_cache_mib"] = _non_negative_int(merged.get("conversation_cache_mib"))
+    merged["adapters"] = normalize_adapters(merged.get("adapters"))
     _write_json(SETTINGS_FILE, merged)
     return merged
 
